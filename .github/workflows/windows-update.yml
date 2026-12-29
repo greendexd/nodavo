@@ -1,0 +1,51 @@
+name: Windows update
+on:
+  push:
+    branches: [main]
+    paths: ['updates/latest.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Upgrade the last build without an updater and launch the result
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $base = "https://github.com/greendexd/nodavo/releases/download"
+          $name = "Nodavo-Windows-x64-Setup.exe"
+          $feed = Get-Content updates/latest.json -Raw | ConvertFrom-Json
+          if ($feed.version -notmatch '^\d+\.\d+\.\d+(-[0-9a-zA-Z.-]+)?$') { throw "Invalid release version" }
+          $url = "$base/v$($feed.version)/$name"
+          if ($feed.platforms.'windows-x86_64'.url -cne $url) { throw "Unexpected update URL" }
+          function Get-VerifiedInstaller($Source, $Destination, $Expected) {
+            if ($Expected -notmatch '^[a-f0-9]{64}$') { throw "Missing installer digest" }
+            Invoke-WebRequest -Uri $Source -OutFile $Destination
+            if ((Get-FileHash -Algorithm SHA256 $Destination).Hash -ne $Expected) { throw "SHA-256 mismatch" }
+          }
+          $digest = (Select-String -Path updates/SHA256SUMS.txt -SimpleMatch "  $name").Line.Split(' ')[0]
+          $old = Join-Path $env:RUNNER_TEMP "previous.exe"
+          $new = Join-Path $env:RUNNER_TEMP "update.exe"
+          Get-VerifiedInstaller "$base/v0.2.0-alpha.1/$name" $old "18ea13ada7b2ca63239b0961944a8033ef535064e81677f9513efe36adea97d8"
+          Get-VerifiedInstaller $url $new $digest
+          $exe = "$env:LOCALAPPDATA\Nodavo\nodavo.exe"
+          $setup = Start-Process -Wait -PassThru -FilePath $old -ArgumentList "/S"
+          if ($setup.ExitCode -ne 0) { throw "Baseline install failed" }
+          $before = (Get-FileHash $exe).Hash
+          python scripts/smoke.py "$exe"
+          if ($LASTEXITCODE -ne 0) { throw "Baseline launch failed" }
+          # The NSIS flags used by tauri-plugin-updater on a regular quit.
+          $setup = Start-Process -Wait -PassThru -FilePath $new -ArgumentList "/P", "/UPDATE"
+          if ($setup.ExitCode -ne 0) { throw "Update failed" }
+          if ((Get-FileHash $exe).Hash -eq $before) { throw "Old executable is still installed" }
+          python scripts/smoke.py "$exe"
+          if ($LASTEXITCODE -ne 0) { throw "Updated launch failed" }
+          Write-Host "Upgraded alpha.1 to $($feed.version) and launched the installed executable."

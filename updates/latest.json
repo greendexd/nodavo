@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0-alpha.2",
+  "pub_date": "2026-12-29T09:28:48+00:00",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSVGRoSmIwK2p2ZHNROU14QlhZYmhhSFBLN1B6bElXRHB3SWVBeUtQUVp3N2NrMGxCVUVTWGJ2S2hTRG5HWk1Rc08rakVlMHJCczhrQnVGZTBka1k3VnhvUlNmNGJmZVFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTM2NTI4CWZpbGU6Tm9kYXZvLVdpbmRvd3MteDY0LVNldHVwLmV4ZQl2ZXJzaW9uOjAuMi4wLWFscGhhLjIKMloxdjVyQkdjUFpvbWRnRXlGY1dzY2VIUDRRb09UOTAzaTUxRFVlclpvL0YrY285czBmeFNlZ0RMSGJVYUJGaTdmK2VGcGhTQWNUZitJTHMzRVpiRGc9PQo=",
+      "url": "https://github.com/greendexd/nodavo/releases/download/v0.2.0-alpha.2/Nodavo-Windows-x64-Setup.exe"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSVGRoSmIwK2p2ZGh5eWdBcVBxcW9KaXF0U1IraG9TSThxaHhEOUpjQkRzRG1UcitXemh5dEhFSndxbzhseXR3QlkvenNHZXFONldtMzUxb1BiY0V1b05DSHNHMGhwQndJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTM2NTI4CWZpbGU6Tm9kYXZvLW1hY09TLWFybTY0LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMC1hbHBoYS4yCmV4VEl2TjROR1VtUmpVM0h4Z1luS0pJemE1OG5OUFdobzdrM3oyZERza0RCY1hvSE1wQWprYlRwTzRSbWV1VXNINnd3MW5DOGd2VWdsNG1PVmhjTEJ3PT0K",
+      "url": "https://github.com/greendexd/nodavo/releases/download/v0.2.0-alpha.2/Nodavo-macOS-arm64.app.tar.gz"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSVGRoSmIwK2p2ZHBwdjNyeDRkNkF0Q1d6TjJMclRkalBQbzgyeS9XdXBORTBjQi9ia0IvejZJcnZOdng1eFdGWS94aFgwa3RJUlBGWkp4KzNJV3BDS2dtRlk3SEM3RndRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTM2NTI4CWZpbGU6Tm9kYXZvLW1hY09TLXg4Nl82NC5hcHAudGFyLmd6CXZlcnNpb246MC4yLjAtYWxwaGEuMgpTRFNmQXpvcDNrS1lTUWJxNjVGbHJ0aGROUXh4VC9lM3N2NnYyakRoNzZvYTdtaU9GbW83ZmxRZlZyd1d1MEdQOUdJMTdiZGxIK3VTenJNQ3hacnhDQT09Cg==",
+      "url": "https://github.com/greendexd/nodavo/releases/download/v0.2.0-alpha.2/Nodavo-macOS-x86_64.app.tar.gz"
+    }
+  }
+}
