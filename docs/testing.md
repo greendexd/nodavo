@@ -2,18 +2,22 @@
 
 ## Local checks
 
+Install the [build requirements](../README.md#develop) and run
+
 ```sh
 npm ci
-npm test
-npm run native
 npx playwright install chromium
-npm run test:desktop
-npm run pack
+npm test
+cargo fmt --check --manifest-path src-tauri/Cargo.toml
 ```
 
-The protocol suite uses real loopback TLS sockets with ephemeral certificates and simulated desktop input. It exercises first pairing, pin mismatch, reconnect and oversized frames. Other tests cover display geometry, DPI, held buttons, stale messages, simultaneous handoffs, clipboard echo prevention and transactional file delivery. The browser check exercises placement, settings, search, pairing and manual IP entry. Desktop smoke mode starts the real window and loads the native library using a temporary profile without starting discovery, opening a listener or installing hooks.
+Use `npx playwright install webkit` and `ND_BROWSER=webkit npm run test:ui` for a second browser engine. The fixture uses simulated displays. The Rust suite uses isolated loopback sockets for Noise and simulated input drivers. No hardware interaction is needed to run these tests.
 
-On macOS, build for Apple silicon with `npm run pack -- darwin arm64` or Intel with `npm run pack -- darwin x64`. Running `npm run native` restores the development binary for the host architecture. Use `npm run pack -- win32 x64` on Windows with the Visual Studio x64 developer shell and NSIS, or on Mac with Zig and NSIS. The cross-build uses Zig cc with x86_64-windows-gnu. The environment variable ZIG can point to a specific binary. Run target builds sequentially in a checkout.
+On Mac, run `bash scripts/package-mac.sh`. For Intel on Apple silicon install the target with `rustup target add x86_64-apple-darwin` then run `bash scripts/package-mac.sh x86_64`. Disk images go to `dist/`. The native architecture build runs the packaged smoke test. Without an Apple signing identity the local bundle has an ad hoc signature.
+
+On Windows x64 run `npm run pack -- --bundles nsis`. Install the generated setup file from `src-tauri/target/release/bundle/nsis/` and run `python scripts/smoke.py "$env:LOCALAPPDATA\Nodavo\nodavo.exe"` in PowerShell.
+
+The smoke test launches the packaged app offline and waits for a display rectangle rendered using a Rust snapshot and the host monitor inventory. It starts no network listener, pairing, clipboard synchronization or input hook.
 
 ## Physical acceptance matrix
 

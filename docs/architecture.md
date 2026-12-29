@@ -1,30 +1,27 @@
-# Architecture
+# Desktop architecture
 
-Nodavo is a desktop app with two equal peers. One process tree per user owns the visible window, tray, peer connection and native input thread. Both systems run the same map, protocol, focus state machine and clipboard logic. No root service or remote desktop video is involved.
-
-```mermaid
-flowchart LR
-  UI["Sandboxed window"] <-->|"preload actions / snapshots"| Main["Electron main"]
-  Main <--> Session["Focus and display graph"]
-  Session <-->|"bounded events"| Hook["Quartz or Win32 thread"]
-  Main <--> Share["Clipboard and file offers"]
-  Session <--> Link["TLS 1.3 on the LAN"]
-  Share <--> Link
-  Link <--> Other["Other desktop"]
-```
+Nodavo pairs one Mac and one Windows PC over a private IPv4 network. Both processes run in the signed-in user session. There is no central server. Either device can be the source of input.
 
 ## Ownership
 
-- [Main process](../src/main.cjs) owns permissions, desktop lifecycle, pairing UI, discovery, login settings and the two local capability switches. Each endpoint can disable control or clipboard. Lock and sleep are independent blockers. Reconnection is possible only when both clear.
-- [Link](../src/core/link.cjs) accepts private IPv4 connections with ALPN nodavo/1. Both sides present a device certificate. Pairing requires a shared visual code derived with the [TLS exporter](https://nodejs.org/api/tls.html#tlssocketexportkeyingmateriallength-label-context). Only hello, approval and heartbeat messages are accepted before authorization. Identity and pin use [safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage).
-- Frames use a 4-byte big-endian length and UTF-8 JSON up to 96 KiB. Payload chunks are 32 KiB before base64. The sender checks the TLS write queue and gives clipboard data priority over file chunks. Input bypasses the bulk scheduler. TCP ordering simplifies release and key events. Congestion can still delay motion, particularly on Wi-Fi.
-- [Display geometry](../src/core/layout.js) uses logical rectangles, separate from OS injection coordinates. Each native rectangle stays on its owning machine. macOS uses Quartz points. Windows uses physical desktop pixels. A segment must cross an overlapping edge. Corners alone never connect. Snap candidates must keep the graph connected and free of overlaps. The Mac publishes the initial shared placement. Either side may subsequently move a display. Both peers must agree on the geometry digest to arm input.
-- [Focus](../src/core/input.cjs) has idle, pending, source and target states. A fresh UUID binds entry, acknowledgement, motion, key events and release. The source switches to exclusive capture only after the target has placed the pointer and acknowledged the request within 450 ms. Concurrent entry favors the Mac. Key/button holds prevent accidental exits during a remote drag. Return, pause, layout changes, transport failure or local intervention release the session.
-- [Native bridge](../native/bridge.h) owns a bounded 1024-event queue and pressed-state tables. Local keyboard events are never queued in idle mode. Source motion can coalesce, keys stay ordered. The app polls at a target interval of 4 ms during a connection. The native watchdog exits remote mode if polling stalls for over 1.1 seconds. Heartbeats run every 350 ms. A silent link expires after roughly 1.6–2 seconds. These are timer settings, not measured latency guarantees.
-- [macOS](../native/mac.m) uses a [Quartz event tap](https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate%28tap%3Aplace%3Aoptions%3Aeventsofinterest%3Acallback%3Auserinfo%3A%29), tagged CGEvents and Secure Event Input checks. [Windows](../native/windows.c) uses low-level hooks, a short message loop and [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput) with scan codes and virtual-desktop coordinates. Protected desktops and higher-integrity windows are outside scope. Input injection failures cancel the lease.
-- [Clipboard](../src/core/clipboard.cjs) samples the native sequence number only while both sides allow sync. It ignores pre-existing data at connection and its own writes. Each new item can supersede an unfinished item. This is a live clipboard, not a durable archive. The history stays local and may differ between endpoints.
-- [Files](../src/core/files.cjs) allows one outgoing and one incoming file. The sender opens the chosen path only after acceptance. Sequential chunk offsets, size and SHA-256 must match. A private temporary file in the chosen folder is hard-linked to an unused destination and removed. Cancellation removes the temporary file. A process crash can leave a .part file.
+- [main.rs](../src-tauri/src/main.rs) owns Tauri 2, the tray, local display-number overlays and the command boundary. The system WebView renders [static assets](../src/ui). It can request actions and read status, display geometry, transfer progress and clipboard previews. It never handles the stream of captured keys and pointer motion.
+- [session.rs](../src-tauri/src/session.rs) serializes pairing, capabilities, layout changes, focus, hot-plugging and pause. The native callback wakes this thread via a bounded channel. A timer checks liveness even without input. Only changes to visible state trigger WebView snapshots.
+- [net.rs](../src-tauri/src/net.rs) runs discovery, handshakes, reading and writing. The writer selects the control queue before each bulk chunk. Each session has a random local identifier so events from a closed connection are discarded. Both streams share TCP congestion and retransmission delays.
+- [share.rs](../src-tauri/src/share.rs) owns clipboard processing and file transfers on a separate thread. Native file dialogs return results tagged with the session that opened them. The 32 KiB chunks have their own bounded queue.
+- [native.rs](../src-tauri/src/native.rs) wraps the statically linked [macOS and Windows adapters](../native). They enumerate displays and implement the platform event tap or low-level hooks, cursor control, input injection, clipboard privacy checks and watchdog. No service or elevated helper is installed.
 
-## Outstanding engineering work
+## Pairing and liveness
 
-Measure real input latency and cursor acceleration across hardware, especially Windows edge clipping, Retina scaling, modifier recovery and trackpad scrolling. Exercise simultaneous edits, network changes and unattended reconnects. Evaluate a separate bulk channel if congestion measurements warrant it. Preserve the explicit pair and input grants when extending the protocol.
+Discovery publishes `_nodavo._tcp.local.` over mDNS. Manual entry uses the same TCP 48419 listener. The application protocol is version 2. Each side creates a Noise XX connection using `snow`, X25519, ChaChaPoly and BLAKE2s. Length-prefixed frames contain Postcard messages. Both sides must approve the eight-digit transcript code on first use. A saved peer is compared against the complete remote static public key. Local key material and the peer record go through `keyring`. See [trust and privacy](../SECURITY.md).
+
+After both confirmations, peers exchange capabilities and display inventories. The Mac publishes the initial placement. Either peer can publish edits. Input requires both devices to report readiness and agree on the ordered layout signature. A missing heartbeat, a lock, or a pause cancels the session.
+
+## Input path
+
+[layout.rs](../src-tauri/src/layout.rs) uses logical coordinates for the desktop and per-screen native bounds for injection. Layouts must form one connected graph with no overlap and at least 16 shared units for each connecting edge. Dragging previews snap in the WebView. Rust validates the final placement. An outgoing motion segment intersects the first shared edge and is clamped elsewhere.
+
+[input.rs](../src-tauri/src/input.rs) uses four states. Local motion can request entry into the peer. The pending owner waits up to 450 ms for acknowledgment. Only a matching acknowledgment enables local suppression. The target posts native events and the source tracks the virtual position. Physical input on the target, the emergency chord or crossing back releases control. Tokens distinguish handoffs. A native watchdog also cancels if the owner stops polling. Held keys and buttons are released by the adapter. [keys.rs](../src-tauri/src/keys.rs) translates physical codes. Character layout remains an OS decision.
+
+## Shared data
+
+The clipboard worker compares native change counters, skips known private formats and marks its own writes. History lives in memory and contains bounded encoded items. A clipboard file requires an explicit offer. After acceptance, a transfer writes into a new staging file in the selected directory. The receiver checks offsets, size and BLAKE3 digest before creating a hard link at the selected, unused final name. The staging file is removed on normal cleanup. A crash may leave a partial file.

@@ -1,8 +1,8 @@
-const { chromium, _electron } = require('playwright')
+const chromium = require('playwright')[process.env.ND_BROWSER || 'chromium']
 const assert = require('node:assert/strict')
 const path = require('node:path'),
   fs = require('node:fs')
-const geo = require('../src/core/layout.js')
+const geo = require('../src/ui/layout.js')
 const { pathToFileURL } = require('node:url')
 const sample = (os, n, w, h, pw, ph) => ({
   os,
@@ -40,7 +40,7 @@ const state = {
   addresses: ['192.168.1.20'],
   cap: { input: true },
   stored: true,
-  version: '0.1.0-alpha.1',
+  version: '0.2.0-alpha.1',
 }
 async function run() {
   fs.mkdirSync('build', { recursive: true })
@@ -173,36 +173,6 @@ async function run() {
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()
-  }
-  if (process.argv.includes('--native')) {
-    const executablePath = process.env.NODAVO_TEST_EXECUTABLE
-    const app = await _electron.launch({
-      executablePath,
-      args: executablePath ? ['--smoke'] : ['.', '--smoke'],
-      timeout: 30000,
-    })
-    try {
-      const win = await app.firstWindow({ timeout: 8000 })
-      win.on('pageerror', (e) => errors.push(e.message))
-      await win.waitForSelector('.display', { timeout: 5000 })
-      await win.screenshot({ path: 'build/native.png' })
-      assert.equal(await win.evaluate(() => typeof require), 'undefined')
-      assert.equal(
-        await win.evaluate(() => window.nodavo.state().then((s) => s.layout.length > 0)),
-        true
-      )
-      await win.click('[data-arg="dark"]')
-      await win.waitForFunction(() => window.nodavo.state().then((s) => s.theme === 'dark'))
-      await win.reload()
-      await win.waitForSelector('.themes [data-arg="dark"][aria-pressed="true"]')
-      await win.click('[data-arg="settings"]')
-      await win.click('[data-arg="clipboard"]')
-      await win.waitForSelector('[data-arg="clipboard"][aria-checked="false"]', { timeout: 5000 })
-      assert.equal(await win.evaluate(() => window.nodavo.state().then((s) => s.clipboard)), false)
-      assert.deepEqual(errors, [])
-    } finally {
-      await app.close()
-    }
   }
   console.log('UI checks passed')
 }

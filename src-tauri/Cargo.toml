@@ -1,0 +1,39 @@
+[package]
+name = "nodavo"
+version = "0.2.0-alpha.1"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.96"
+description = "One mouse and keyboard for a Mac and a Windows PC"
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+cc = "1"
+[dependencies]
+tauri = { version="2", features= ["tray-icon", "image-png"] }
+tauri-plugin-single-instance="2"
+tauri-plugin-autostart="2"
+serde = {version="1", features= ["derive"] }
+serde_json = "1"
+postcard= {version="1",features= ["alloc"] }
+crossbeam-channel="0.5"
+mdns-sd= {version="0.20.3",default-features=false}
+snow="0.10.3"
+keyring= {version="3.6", features= ["apple-native", "windows-native"] }
+rfd="0.17"
+clipboard-rs="0.3.6"
+base64="0.22"
+blake3="1"
+rand="0.9"
+hostname="0.4"
+if-addrs="0.15"
+image= {version="0.25",default-features=false,features= ["png"] }
+[profile.dev]
+debug=0
+incremental=false
+[profile.release]
+strip=true
+lto="thin"
+codegen-units=8
+
+[features]
+custom-protocol= ["tauri/custom-protocol"]

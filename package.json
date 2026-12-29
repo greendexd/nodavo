@@ -1,36 +1,28 @@
 {
   "name": "nodavo",
   "productName": "Nodavo",
-  "version": "0.1.0-alpha.1",
+  "version": "0.2.0-alpha.1",
   "description": "Share a keyboard, pointer and clipboard between a Mac and a PC over the LAN.",
   "license": "Apache-2.0",
   "private": true,
-  "main": "src/main.cjs",
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
-    "start": "node scripts/native.cjs && electron .",
-    "test": "node --test test/*.test.cjs",
-    "native": "node scripts/native.cjs",
-    "pack": "node scripts/pack.cjs",
+    "start": "tauri dev",
+    "test": "cargo test --locked --manifest-path src-tauri/Cargo.toml && node test/ui.cjs",
     "test:ui": "node test/ui.cjs",
-    "test:desktop": "node test/ui.cjs --native"
-  },
-  "dependencies": {
-    "bonjour-service": "1.4.4",
-    "koffi": "3.6.0",
-    "selfsigned": "5.5.0"
+    "pack": "tauri build",
+    "tauri": "tauri"
   },
   "devDependencies": {
-    "@electron/packager": "20.3.1",
     "@fontsource-variable/inter": "6.0.1",
     "@phosphor-icons/core": "2.1.1",
-    "electron": "45.8.2",
     "lucide": "0.577.0",
     "playwright": "1.66.1",
     "prettier": "3.10.3",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "@tauri-apps/cli": "2.13.1"
   },
   "author": "Nodavo Contributors",
   "repository": {

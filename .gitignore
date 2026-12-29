@@ -7,3 +7,5 @@ dist/
 *.p12
 *.pem
 *.key
+src-tauri/target/
+src-tauri/gen/

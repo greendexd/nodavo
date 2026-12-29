@@ -1,5 +1,4 @@
-// Shared between the isolated renderer and the session engine. World units are
-// logical points. Native positions belong to exactly one display and never go on the wire.
+// Alignment previews for drag and drop. Rust revalidates every change.
 ;(function (root) {
   const end = (s, axis) => s[axis] + (axis === 'x' ? s.w : s.h)
   const limit = (n, min, max) => Math.max(min, Math.min(max, n))
@@ -80,39 +79,7 @@
     }
     return out
   }
-  function at(s, x, y) {
-    return { id: s.id, x: limit(x, s.x, end(s, 'x') - 1), y: limit(y, s.y, end(s, 'y') - 1) }
-  }
-  // Intersect the motion segment with the first touching edge, never jump a gap.
-  function move(list, pos, dx, dy) {
-    const a = list.find((s) => s.id === pos.id)
-    if (!a) return null
-    const x = pos.x + dx,
-      y = pos.y + dy
-    const hits = []
-    for (const [k, d] of [
-      ['x', dx],
-      ['y', dy],
-    ]) {
-      if (!d) continue
-      const edge = d < 0 ? a[k] : end(a, k)
-      const f = (edge - pos[k]) / d
-      if (f < 0 || f > 1 || (d < 0 && f === 1)) continue
-      const j = k === 'x' ? 'y' : 'x',
-        v = pos[j] + f * (j === 'x' ? dx : dy)
-      const b = list.find(
-        (b) =>
-          b !== a &&
-          (d < 0 ? end(b, k) : b[k]) === edge &&
-          v >= Math.max(a[j], b[j]) &&
-          v < Math.min(end(a, j), end(b, j))
-      )
-      if (b) hits.push({ b, f })
-    }
-    const b = hits.sort((a, b) => a.f - b.f)[0]?.b
-    return at(b || a, x, y)
-  }
-  const api = { valid, arrange, restore, positions, snap, move, at, limit }
+  const api = { valid, arrange, restore, positions, snap, limit }
   if (typeof module !== 'undefined') module.exports = api
   else root.Geometry = api
 })(globalThis)

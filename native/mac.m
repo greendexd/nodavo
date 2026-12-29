@@ -111,6 +111,7 @@ static int post(int type, int a, int b) {
   return 1;
 }
 static CGEventRef callback(CGEventTapProxy proxy, CGEventType t, CGEventRef e, void *ctx) {
+    (void)proxy; (void)ctx;
   if (t == kCGEventTapDisabledByTimeout || t == kCGEventTapDisabledByUserInput) {
     lock();
     cancel_input();
@@ -176,6 +177,7 @@ static CGEventRef callback(CGEventTapProxy proxy, CGEventType t, CGEventRef e, v
   return swallow ? NULL : e;
 }
 static void *worker(void *arg) {
+    (void)arg;
   @autoreleasepool {
     CGEventMask mask = 0;
     int types[] = {1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 22, 25, 26, 27};
@@ -245,9 +247,9 @@ API void nd_stop(void) {
     started = 0;
   }
 }
-API int nd_clip_seq(void) { return (int)[NSPasteboard generalPasteboard].changeCount; }
+API int nd_clip_seq(void) { @autoreleasepool { return (int)[NSPasteboard generalPasteboard].changeCount; } }
 
-// Honor native privacy hints even if Chromium does not expose the format name.
+// Honor native privacy hints before requesting any clipboard contents.
 API int nd_clip_private(void) {
   @autoreleasepool {
     NSPasteboard *p = [NSPasteboard generalPasteboard];
@@ -275,5 +277,45 @@ API int nd_clip_file(char *out, int size) {
     if (!url.isFileURL || url.host.length)
       return 0;
     return [url.path getCString:out maxLength:size encoding:NSUTF8StringEncoding];
+  }
+}
+
+API int nd_permission(int prompt) {
+  @autoreleasepool {
+    if (!prompt) return AXIsProcessTrusted();
+    NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt:@YES};
+    BOOL ok=AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+    if(!ok)dispatch_async(dispatch_get_main_queue(), ^{
+      [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
+    });
+    return ok;
+  }
+}
+API int nd_unlocked(void) {
+  @autoreleasepool {
+    NSDictionary *session=CFBridgingRelease(CGSessionCopyCurrentDictionary());
+    return session && ![session[@"CGSSessionScreenIsLocked"] boolValue] &&
+        [session[(__bridge NSString*)kCGSessionOnConsoleKey] boolValue];
+  }
+}
+API int nd_displays(NdDisplay *out) {
+  @autoreleasepool {
+    CGDirectDisplayID ids[16];uint32_t n=0;
+    if(CGGetActiveDisplayList(16,ids,&n)!=kCGErrorSuccess)return 0;
+    int count=0;
+    for(uint32_t i=0;i<n;i++){
+      CGDirectDisplayID id=ids[i];
+      if(CGDisplayMirrorsDisplay(id)!=kCGNullDirectDisplay)continue;
+      CGRect b=CGDisplayBounds(id);
+      CGDisplayModeRef display=CGDisplayCopyDisplayMode(id);
+      if(!display)continue;
+      int pw=CGDisplayModeGetPixelWidth(display),ph=CGDisplayModeGetPixelHeight(display);
+      CGDisplayModeRelease(display);
+      NdDisplay *s=&out[count++];
+      *s=(NdDisplay){id,b.origin.x,b.origin.y,b.size.width,b.size.height,pw,ph,round(pw*1000.0/b.size.width),CGDisplayIsMain(id),{0}};
+      NSString *name=CGDisplayIsBuiltin(id)?@"Встроенный дисплей":@"Дисплей";
+      [name getCString:s->name maxLength:256 encoding:NSUTF8StringEncoding];
+    }
+    return count;
   }
 }

@@ -27,6 +27,10 @@ enum { SAMPLE = 1, MOVE, BUTTON, WHEEL, KEY, CANCEL };
 typedef struct {
   int32_t kind, a, b, c, d;
 } Event;
+typedef struct {int32_t id,x,y,w,h,pw,ph,scale,main;char name[256];} NdDisplay;
+typedef void (*NdSignal)(void);
+static NdSignal signal_ready;
+API void nd_signal(NdSignal cb){lock();signal_ready=cb;unlock();}
 static Event events[1024];
 static unsigned count;
 static int mode, ready, running;
@@ -66,7 +70,7 @@ static int change(int next) {
 }
 static void cancel_input(void) {
   change(IDLE);
-  events[count++] = (Event){CANCEL, 0, 0, 0, 0};
+  events[count++] = (Event){CANCEL, 0, 0, 0, 0};if(signal_ready)signal_ready();
 }
 static void watch(void) {
   lock();
@@ -87,7 +91,7 @@ static void enqueue(int kind, int a, int b, int c, int d) {
     cancel_input();
     return;
   }
-  events[count++] = (Event){kind, a, b, c, d};
+  events[count++] = (Event){kind, a, b, c, d};if(count==1&&signal_ready)signal_ready();
 }
 #ifndef _WIN32
 API int nd_mode(int next) {

@@ -19,7 +19,7 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 18
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,39 +28,29 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-        if: runner.os == 'Windows'
-        with:
-          arch: x64
       - run: npm ci
-      - run: npm test
-      - run: npm run native
+      - run: rustup update stable --no-self-update
+      - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - run: npx playwright install chromium
-      - run: npm run test:desktop
-      - name: Find NSIS
+      - run: npm run test:ui
+      - run: cargo test --locked --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+      - name: Build and launch the macOS app
+        if: runner.os == 'macOS'
+        run: bash scripts/package-mac.sh
+      - name: Package and launch the installed Windows app
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dir = "${env:ProgramFiles(x86)}\NSIS"
-          if (!(Test-Path "$dir\makensis.exe")) { choco install nsis --yes --no-progress }
-          $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - run: npm run pack
-      - name: Install and open the Windows build in an isolated profile
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
+          npm run tauri -- build --bundles nsis
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item src-tauri/target/release/bundle/nsis/*-setup.exe dist/Nodavo-Windows-x64-Setup.exe
           $installer = (Resolve-Path "dist/Nodavo-Windows-x64-Setup.exe").Path
           $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList "/S"
           if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
-          $env:NODAVO_TEST_EXECUTABLE = "$env:LOCALAPPDATA\Programs\Nodavo\Nodavo.exe"
-          if (!(Test-Path $env:NODAVO_TEST_EXECUTABLE)) { throw "Nodavo.exe is missing" }
-          npm run test:desktop
-      - name: Open the macOS bundle in an isolated profile
-        if: runner.os == 'macOS'
-        run: |
-          export NODAVO_TEST_EXECUTABLE="$(find "$PWD/dist" -path '*/Nodavo.app/Contents/MacOS/Nodavo' -print -quit)"
-          test -x "$NODAVO_TEST_EXECUTABLE"
-          npm run test:desktop
+          $exe = "$env:LOCALAPPDATA\Nodavo\nodavo.exe"
+          if (!(Test-Path $exe)) { throw "nodavo.exe is missing" }
+          python scripts/smoke.py "$exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Nodavo-${{ runner.os }}-${{ runner.arch }}-alpha

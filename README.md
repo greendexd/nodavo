@@ -6,7 +6,7 @@ One mouse and keyboard for a Mac and a Windows PC. Put the displays in the same 
 
 [Русский](README.ru.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Contributing](CONTRIBUTING.md)
 
-**0.1.0 alpha** · The current desktop UI is in Russian. Use a trusted private network and two computers you control. Hardware validation of a Mac paired with a PC is still pending. Development installers do not have verified publisher signatures.
+**0.2.0-alpha.1** · The current desktop UI is in Russian. Use a trusted private network and two computers you control. Hardware validation of a Mac paired with a PC is still pending. Development installers do not have verified publisher signatures.
 
 ![Nodavo with one Mac display and two simulated PC displays](docs/screens.png)
 
@@ -29,20 +29,21 @@ Use the bottom selector to follow the system or choose a light or dark appearanc
 | Displays | Automatic enumeration, scale, orientation through display bounds, partial edges, individual placement, saved layout and hot-plug refresh | One Mac and one PC. Up to 16 displays per device. The map does not change the OS display settings |
 | Input | Native event capture and injection, acknowledged handoff, movement, five buttons, two-axis scrolling and 117 key mappings | Destination layout and IME apply. Hardware Fn layers, protected input, games, UAC and elevated windows can differ or reject input |
 | Clipboard | New text, HTML, RTF and PNG copies in both directions, searchable in-memory history and recopy | 16 MiB encoded per item, 16 MP images, 30 entries or 32 MiB. No arbitrary app-private formats. Copied passwords can sync |
-| Files | Offer a single file from a picker or the file clipboard, explicit receive and save, SHA-256 verification, cancellation | Under 2 GiB, local destination supporting hard links. No folder sync, drop-through dragging, overwrite or resume |
-| Pairing | LAN discovery, manual IPv4, TLS 1.3, visual code and pinned reconnect | Private IPv4 only. Both devices are trusted to control each other. Forget on both to reset |
+| Files | Offer a single file from a picker or the file clipboard, explicit receive and save, BLAKE3 verification, cancellation | Under 2 GiB, local destination supporting hard links. No folder sync, drop-through dragging, overwrite or resume |
+| Pairing | LAN discovery, manual IPv4, Noise XX, visual code and pinned reconnect | Private IPv4 only. Both devices are trusted to control each other. Forget on both to reset |
 
 ## Develop
 
-Use Node.js 22.12+ (24 recommended) and npm. Install Xcode Command Line Tools on macOS or Visual Studio C++ Build Tools with the Windows SDK on Windows. Run Windows commands in an x64 developer shell. Packaging Windows also requires NSIS on PATH.
+Use stable Rust 1.96+ and Node.js 22.12+ (24 recommended) with npm. Node is a development tool. The app uses Rust and Tauri 2 with the system WebView. Use macOS 14.5+ or Windows 10/11 x64 with WebView2. Install Xcode Command Line Tools on macOS or Visual Studio C++ Build Tools with the Windows SDK on Windows. Use the MSVC toolchain on Windows.
 
 ```sh
 npm ci
+npx playwright install chromium
 npm test
 npm start
 ```
 
-For the UI and native startup check, run `npx playwright install chromium`, `npm run native`, then `npm run test:desktop`. Build installers with `npm run pack` on the target OS. Local outputs go to `dist/`. See [testing](docs/testing.md) for Intel Mac and cross-build instructions.
+Create the DMG with `bash scripts/package-mac.sh` or the Windows installer with `npm run pack -- --bundles nsis`. See [testing](docs/testing.md) for outputs, the desktop smoke test and Intel Mac builds.
 
 ## Privacy and contributions
 

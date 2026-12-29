@@ -1,1 +1,1 @@
-document.body.textContent = location.hash.slice(1)
+document.body.textContent = window.ndNumber

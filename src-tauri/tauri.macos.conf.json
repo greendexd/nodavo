@@ -1,0 +1,18 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Nodavo",
+        "width": 1050,
+        "height": 744,
+        "minWidth": 820,
+        "minHeight": 620,
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 19, "y": 19 }
+      }
+    ]
+  }
+}

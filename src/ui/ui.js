@@ -489,6 +489,10 @@ function render(state, force = false) {
   }
   map()
   modal()
+  if (window.__TAURI__ && !window.ndRendered && $('.display')) {
+    window.ndRendered = true
+    requestAnimationFrame(() => send('rendered', document.querySelectorAll('.display').length))
+  }
 }
 new ResizeObserver(() => map()).observe($('main'))
 $('#searchmenu').addEventListener('click', (e) => {
@@ -663,4 +667,6 @@ window.addEventListener('pointercancel', () => {
 window.addEventListener('resize', map)
 api.subscribe(render)
 api.notice(toast)
-api.state().then(render)
+api.state().then((v) => {
+  if (v) render(v)
+})
