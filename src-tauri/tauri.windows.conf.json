@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/app.ico",
+        "uninstallerIcon": "icons/app.ico"
+      }
+    }
+  }
+}
