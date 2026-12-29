@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nodavo</title>
+    <link rel="stylesheet" href="ui.css" />
+    <script defer src="../core/layout.js"></script>
+    <script defer src="icons.js"></script>
+    <script defer src="ui.js"></script>
+  </head>
+  <body>
+    <div class="drag"></div>
+    <aside>
+      <div class="brand"><img src="mark.svg" width="34" alt="" />Nodavo</div>
+      <nav id="nav"></nav>
+      <div class="bottom">
+        <div class="shortcut">
+          <div><kbd>Ctrl</kbd><kbd id="alt">Alt</kbd><kbd>Esc</kbd></div>
+          Вернуть управление
+        </div>
+        <button id="pause"></button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <h1 id="title"></h1>
+        <div id="status"></div>
+      </header>
+      <section id="content"></section>
+    </main>
+    <dialog id="modal"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

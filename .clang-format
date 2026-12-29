@@ -1,0 +1,3 @@
+BasedOnStyle: LLVM
+ColumnLimit: 105
+SortIncludes: Never
