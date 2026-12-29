@@ -6,6 +6,7 @@ use crate::{
     net::{self, Connection, Identity, Msg, Nearby, Signal},
     share::{self, Job, Report},
     show,
+    updates::{Phase, Progress, Updates},
 };
 use crossbeam_channel::{Receiver, Sender, bounded, select};
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,8 @@ use tauri_plugin_autostart::ManagerExt;
 
 pub enum Command {
     User(String, Value),
+    Update(Progress),
+    InstallOnExit,
     Quit,
 }
 #[derive(Deserialize, Serialize, Default)]
@@ -30,6 +33,7 @@ struct Settings {
     control: bool,
     clipboard: bool,
     shortcuts: bool,
+    updates_disabled: bool,
     paused: bool,
     speed: f64,
     theme: String,
@@ -81,6 +85,8 @@ struct Session {
     history: Value,
     files: Value,
     auto: bool,
+    updates: Updates,
+    can_update: bool,
     dirty: bool,
     error: &'static str,
     start: Instant,
@@ -92,7 +98,33 @@ struct Session {
 }
 impl Session {
     fn blocked(&self) -> bool {
-        self.locked || self.prefs.paused || self.smoke
+        self.locked || self.prefs.paused || self.smoke || self.updates.phase == Phase::Installing
+    }
+    fn install_safe(&self) -> bool {
+        self.can_update
+            && !self.locked
+            && self.focus.mode == Mode::Idle
+            && self.files.as_array().is_some_and(Vec::is_empty)
+            && !self.dialing
+            && (self.online || self.link.is_none())
+    }
+    fn install(&mut self, quitting: bool) {
+        if self.updates.phase == Phase::Installing {
+            return;
+        }
+        if !self.install_safe()
+            || self.updates.phase != Phase::Ready
+            || (quitting && self.prefs.updates_disabled)
+        {
+            if quitting {
+                self.app.exit(0);
+            } else {
+                self.notify("updateBusy");
+            }
+            return;
+        }
+        self.disconnect();
+        self.updates.install(self.app.clone(), quitting);
     }
     fn notify(&self, key: &str) {
         let _ = self.app.emit_to("main", "notice", key);
@@ -115,6 +147,9 @@ impl Session {
         };
         let v = json!({
             "platform": OS, "version": env!("CARGO_PKG_VERSION"), "label": self.me.label,
+            "updatesAuto": !self.prefs.updates_disabled, "canUpdate": self.can_update,
+            "updatePhase": self.updates.phase, "newVersion": self.updates.version(),
+            "installSafe": self.install_safe(),
             "theme": self.prefs.theme, "control": self.prefs.control, "speed": self.prefs.speed,
             "shortcuts": self.prefs.shortcuts, "clipboard": self.prefs.clipboard, "paused": self.prefs.paused,
             "mode": mode, "armed": self.focus.armed, "permission": self.permission,
@@ -459,6 +494,13 @@ impl Session {
             .unwrap_or(0);
         self.dirty = true;
         match name.as_str() {
+            "updatesAuto" if self.can_update && arg.is_boolean() => {
+                self.prefs.updates_disabled = !flag;
+                self.updates.schedule(flag);
+                self.save()
+            }
+            "checkUpdate" if self.can_update => self.updates.check(self.app.clone()),
+            "installUpdate" if self.can_update => self.install(false),
             "theme" if matches!(text, "system" | "dark" | "light") => {
                 self.prefs.theme = text.into();
                 self.appearance();
@@ -615,6 +657,10 @@ impl Session {
         }
     }
     fn system(&mut self) {
+        if self.can_update && !self.prefs.updates_disabled && self.updates.due() {
+            self.updates.check(self.app.clone());
+            self.dirty = true;
+        }
         let locked = !self.smoke && !native::unlocked();
         if locked != self.locked {
             self.locked = locked;
@@ -643,7 +689,13 @@ impl Session {
         }
     }
 }
-pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>, smoke: bool) {
+pub fn run(
+    app: AppHandle,
+    view: Arc<Mutex<Value>>,
+    commands: Receiver<Command>,
+    smoke: bool,
+    updates: Updates,
+) {
     let path = app.path().app_config_dir().unwrap();
     let mut trust = None;
     let mut prefs = Settings {
@@ -692,6 +744,8 @@ pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>,
     let (share, packets, reports) = share::spawn();
     let now = Instant::now();
     let mut s = Session {
+        updates,
+        can_update: !smoke && crate::updates::supported(),
         auto: !smoke && app.autolaunch().is_enabled().unwrap_or(false),
         app,
         view,
@@ -758,6 +812,11 @@ pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>,
         select! {
             recv(commands) -> cmd => match cmd {
                 Ok(Command::User(k, a)) => s.action(k, a),
+                Ok(Command::Update(progress)) => {
+                    s.updates.progress(progress, !s.prefs.updates_disabled);
+                    s.dirty = true;
+                },
+                Ok(Command::InstallOnExit) => s.install(true),
                 _ => break,
             },
             recv(network) -> msg => if let Ok(sig) = msg { s.signal(sig) },
@@ -780,8 +839,9 @@ pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>,
         if s.hooks {
             let n = native::drain(&mut events);
             for e in &mut events[..n] {
-                let next = s.focus.local_event(std::mem::take(e));
-                s.send_input(next)
+                for next in s.focus.dispatch(std::mem::take(e)) {
+                    s.send_input(Some(next));
+                }
             }
         }
         if interval.elapsed() >= period {

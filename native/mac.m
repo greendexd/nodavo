@@ -160,7 +160,14 @@ static CGEventRef callback(CGEventTapProxy proxy, CGEventType t, CGEventRef e, v
     } else if (t == kCGEventKeyDown || t == kCGEventKeyUp)
       enqueue(KEY, key, t == kCGEventKeyDown, 0, 0);
     else if (t == kCGEventFlagsChanged) {
-      if (key == 57) {
+      if (key == kVK_Function) {
+        // Globe is a single modifier. Repeated flag notifications aren't taps.
+        int pressed = !!(CGEventGetFlags(e) & kCGEventFlagMaskSecondaryFn);
+        if (pressed != keys[key]) {
+          keys[key] = pressed;
+          enqueue(KEY, key, pressed, 0, 0);
+        }
+      } else if (key == 57) {
         enqueue(KEY, 57, 1, 0, 0);
         enqueue(KEY, 57, 0, 0, 0);
       } else if (maskFor(key)) {

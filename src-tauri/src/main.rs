@@ -7,12 +7,16 @@ mod native;
 mod net;
 mod session;
 mod share;
+mod updates;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use session::Command;
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::Duration,
 };
@@ -36,6 +40,7 @@ struct Bridge {
     view: Arc<Mutex<Value>>,
     done: Receiver<()>,
     smoke: bool,
+    update_on_quit: Arc<AtomicBool>,
 }
 fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -172,14 +177,17 @@ fn main() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
     }
     builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![snapshot, action])
         .setup(move |app| {
             let (tx, commands) = bounded(64);
             let (exit, done) = bounded(1);
             let view = Arc::new(Mutex::new(Value::Null));
+            let update_on_quit = Arc::new(AtomicBool::new(false));
             app.manage(Bridge {
-                tx,
+                tx: tx.clone(),
+                update_on_quit: update_on_quit.clone(),
                 view: view.clone(),
                 done,
                 smoke,
@@ -189,7 +197,13 @@ fn main() {
             }
             let handle = app.handle().clone();
             thread::spawn(move || {
-                session::run(handle, view, commands, offline);
+                session::run(
+                    handle,
+                    view,
+                    commands,
+                    offline,
+                    updates::Updates::new(tx, update_on_quit),
+                );
                 let _ = exit.send(());
             });
             show(app.handle());
@@ -207,6 +221,18 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Could not initialize Nodavo")
         .run(|app, event| match event {
+            // Keep the main event loop running for the installer, including
+            // any native macOS authorization prompt. Never intercept restart.
+            tauri::RunEvent::ExitRequested { api, code, .. }
+                if code.is_none() || code == Some(0) =>
+            {
+                if let Some(s) = app.try_state::<Bridge>()
+                    && s.update_on_quit.swap(false, Ordering::AcqRel)
+                    && s.tx.try_send(Command::InstallOnExit).is_ok()
+                {
+                    api.prevent_exit();
+                }
+            }
             tauri::RunEvent::Exit => {
                 if let Some(s) = app.try_state::<Bridge>() {
                     let _ = s.tx.try_send(Command::Quit);

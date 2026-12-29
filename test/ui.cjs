@@ -26,6 +26,10 @@ const state = {
   label: 'MacBook Pro',
   permission: true,
   installed: true,
+  canUpdate: true,
+  updatesAuto: true,
+  updatePhase: 'idle',
+  installSafe: true,
   control: true,
   clipboard: true,
   shortcuts: true,
@@ -40,7 +44,7 @@ const state = {
   addresses: ['192.168.1.20'],
   cap: { input: true },
   stored: true,
-  version: '0.2.0-alpha.1',
+  version: '0.2.0-alpha.2',
 }
 async function run() {
   fs.mkdirSync('build', { recursive: true })
@@ -88,6 +92,22 @@ async function run() {
     await page.screenshot({ path: 'build/files.png' })
     await page.click('#utilities [data-arg="settings"]')
     await page.screenshot({ path: 'build/settings.png' })
+    await page.click('[data-arg="updatesAuto"]')
+    assert.deepEqual(await page.evaluate(() => window.last), ['updatesAuto', false])
+    await page.click('[data-act="checkUpdate"]')
+    assert.equal(await page.evaluate(() => window.last[0]), 'checkUpdate')
+    const update = async (values) => page.evaluate((s) => window.paint(s), { ...state, ...values })
+    await update({ updatePhase: 'downloading' })
+    assert.equal(await page.locator('[data-act="checkUpdate"]').count(), 0)
+    await update({ updatePhase: 'failed' })
+    assert.equal(await page.locator('[data-act="checkUpdate"]').textContent(), 'Повторить')
+    await update({ updatePhase: 'ready', newVersion: '0.2.1', installSafe: false })
+    assert.equal(await page.locator('[data-act="installUpdate"]').count(), 0)
+    await update({ updatePhase: 'ready', newVersion: '0.2.1' })
+    await page.click('[data-act="installUpdate"]')
+    assert.equal(await page.evaluate(() => window.last[0]), 'installUpdate')
+    await page.screenshot({ path: 'build/update.png' })
+    await update({})
     await page.click('[data-arg="screens"]')
     await page.click('[data-arg="light"]')
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })

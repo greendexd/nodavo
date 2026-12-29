@@ -1,6 +1,6 @@
 {
   "productName": "Nodavo",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "identifier": "app.nodavo.desktop",
   "build": { "frontendDist": "../src/ui" },
   "app": {
@@ -18,6 +18,14 @@
     ],
     "security": {
       "csp": "default-src 'none'; connect-src ipc: http://ipc.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc2RUZFOEQzNUIxMjc2NTMKUldSVGRoSmIwK2p2ZGtaRkNhUUxOQlkvaDZqcUJ4ZWVJTUxITmptbTRzYnRjdld5cFlWTjdiSW0K",
+      "endpoints": ["https://raw.githubusercontent.com/greendexd/nodavo/main/updates/latest.json"],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
     }
   },
   "bundle": {

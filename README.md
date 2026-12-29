@@ -6,7 +6,7 @@ One mouse and keyboard for a Mac and a Windows PC. Put the displays in the same 
 
 [Русский](README.ru.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Contributing](CONTRIBUTING.md)
 
-**0.2.0-alpha.1** · The current desktop UI is in Russian. Use a trusted private network and two computers you control. Hardware validation of a Mac paired with a PC is still pending. Development installers do not have verified publisher signatures.
+**0.2.0-alpha.2** · The current desktop UI is in Russian. Use a trusted private network and two computers you control. Hardware validation of a Mac paired with a PC is still pending. Development installers do not have verified publisher signatures.
 
 ![Nodavo with one Mac display and two simulated PC displays](docs/screens.png)
 
@@ -16,11 +16,17 @@ Use the bottom selector to follow the system or choose a light or dark appearanc
 
 ## Try it
 
-1. Get a matching pair of alpha builds from a successful [Desktop workflow](https://github.com/greendexd/nodavo/actions/workflows/desktop.yml) or build locally. On macOS, copy Nodavo to Applications. Run the per-user setup on Windows x64. Neither requires installing a separate service.
+1. Get a matching pair of alpha builds from [GitHub Releases](https://github.com/greendexd/nodavo/releases) or build locally. On macOS, copy Nodavo to Applications. Run the per-user setup on Windows x64. Neither requires installing a separate service.
 2. Open both apps on the same private LAN. Allow local network access. On the Mac, use **Открыть** to grant Nodavo Accessibility access. If needed, quit and reopen after granting permission. Allow the Windows app through the firewall on **private networks only**.
 3. Choose **Связать** on one machine. If discovery is blocked, use **По IP** with the address under **Настройки** on the other machine. Compare all eight digits in person before confirming on both screens.
 4. Click **Определить** to flash the screen numbers. Drag the rectangles to place each monitor. Connected edges switch focus. The keyboard follows the pointer. Release keys and mouse buttons before crossing.
 5. Press **Ctrl + Alt + Esc** (Control + Option + Escape on Mac) on the controlling keyboard to return locally. Clicking or typing on the receiving machine also cancels remote control. Use **Приостановить** to disconnect. Closing the window keeps Nodavo in the menu bar or tray.
+
+**Switch the Windows layout from a Mac.** With the pointer on Windows, tap and release Globe (Fn) by itself. Nodavo sends Win + Space to cycle through installed Windows keyboard layouts. Set **Адаптировать сочетания** the same way on both devices (on by default). With adaptation enabled on the PC, Control + Space on the Mac also works.
+
+## Updates
+
+Install alpha.2 manually on both machines once. Packaged builds check GitHub shortly after launch and then every six hours. The app downloads a newer signed release in the background and installs it on **Выйти** when idle. Closing the window only hides it. While controlling another device, pairing or transferring files, finish first. **Настройки → Обновления** lets you disable automatic updates, check manually or restart to install now. Local sharing works offline. See [release checks](docs/testing.md#updater-release-checks).
 
 ## Scope
 

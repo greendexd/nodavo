@@ -37,6 +37,8 @@ pub struct Focus<D> {
     factor: f64,
     held: [bool; 520],
     down: usize,
+    // Some(true) while Globe is down on its own, Some(false) after a chord.
+    globe: Option<bool>,
     until: Instant,
 }
 impl<D: Driver> Focus<D> {
@@ -56,12 +58,14 @@ impl<D: Driver> Focus<D> {
             last: None,
             held: [false; 520],
             down: 0,
+            globe: None,
             until: Instant::now(),
         }
     }
     pub fn release(&mut self, back: Option<Point>) -> Option<Input> {
         let old = self.mode;
         self.mode = Mode::Idle;
+        self.globe = None;
         self.last = None;
         if old == Mode::Idle {
             return None;
@@ -156,6 +160,31 @@ impl<D: Driver> Focus<D> {
         self.token = rand::random();
         self.until = Instant::now() + Duration::from_millis(450);
         Some(Input::Enter(self.token, p))
+    }
+    pub fn dispatch(&mut self, e: Event) -> impl Iterator<Item = Input> + use<D> {
+        let mut shortcut = None;
+        let single = if self.armed
+            && self.mode == Mode::Source
+            && self.local == "mac"
+            && e.kind == 5
+            && e.a == 63
+        {
+            if e.b != 0 {
+                self.globe.get_or_insert(self.down == 0);
+            } else if self.globe.take() == Some(true) && self.down == 0 {
+                // Send ordinary key events so an alpha.1 PC also understands the tap.
+                let win = if self.shortcuts { 59 } else { 55 };
+                let key = |code, down| Input::Event(self.token, 5, code, down);
+                shortcut = Some([key(win, 1), key(49, 1), key(49, 0), key(win, 0)]);
+            }
+            None
+        } else {
+            if matches!(e.kind, 3..=5) && self.globe.is_some() {
+                self.globe = Some(false);
+            }
+            self.local_event(e)
+        };
+        single.into_iter().chain(shortcut.into_iter().flatten())
     }
     pub fn local_event(&mut self, e: Event) -> Option<Input> {
         if e.kind == 6 {

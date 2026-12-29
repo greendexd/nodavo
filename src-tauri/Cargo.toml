@@ -1,6 +1,6 @@
 [package]
 name = "nodavo"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.96"
@@ -27,6 +27,7 @@ rand="0.9"
 hostname="0.4"
 if-addrs="0.15"
 image= {version="0.25",default-features=false,features= ["png"] }
+tauri-plugin-updater = "2"
 [profile.dev]
 debug=0
 incremental=false
@@ -37,3 +38,8 @@ codegen-units=8
 
 [features]
 custom-protocol= ["tauri/custom-protocol"]
+release-tests = ["tauri/test", "dep:tempfile"]
+
+[dependencies.tempfile]
+version = "3"
+optional = true

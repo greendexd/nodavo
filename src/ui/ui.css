@@ -405,6 +405,9 @@ small,
   font-size: 12px;
   line-height: 1.45;
 }
+.update-row .text small {
+  white-space: normal;
+}
 .text small {
   margin-top: 4px;
 }

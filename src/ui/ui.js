@@ -31,6 +31,7 @@ const tabs = {
   settings: ['SlidersHorizontal', 'Настройки'],
 }
 const messages = {
+  updateBusy: 'Завершите управление, подключение и передачу файлов',
   noFile: 'Скопируйте один файл в Finder или Проводнике',
   size: 'Выберите один файл до 2 ГБ',
   save: 'Не удалось сохранить. Выберите новое имя на локальном диске',
@@ -410,6 +411,37 @@ function map() {
     Math.round((a.pw / a.w) * 100) + '%',
   ].join('   ·   ')
 }
+function updateRow() {
+  const ready = s.updatePhase === 'ready'
+  const detail = {
+    idle: 'Проверить наличие новой версии на GitHub.',
+    checking: 'Проверяем наличие обновлений…',
+    downloading: 'Скачиваем и проверяем подпись…',
+    latest: 'Установлена последняя версия.',
+    ready: s.installSafe
+      ? 'Версия ' + s.newVersion + ' готова к установке.'
+      : 'Завершите управление, подключение и передачу файлов.',
+    installing: 'Устанавливаем обновление…',
+    failed: 'Не удалось обновить Nodavo. Повторите попытку позже.',
+  }
+  let action = ''
+  if (ready && s.installSafe)
+    action = button('installUpdate', 'RefreshCw', 'Обновить и перезапустить', 'primary')
+  if (['idle', 'latest', 'failed'].includes(s.updatePhase))
+    action = button(
+      'checkUpdate',
+      'RefreshCw',
+      s.updatePhase === 'failed' ? 'Повторить' : 'Проверить',
+      'light'
+    )
+  return row(
+    ready ? 'ShieldCheck' : 'AppWindow',
+    'Nodavo ' + s.version,
+    detail[s.updatePhase],
+    action,
+    'update-row'
+  )
+}
 function settings() {
   const setting = (n, i, t, d) => row(i, t, d, toggle(n, t))
   return `<p class="intro">Настройки действуют на этом компьютере.</p>
@@ -422,7 +454,15 @@ function settings() {
     ${s.installed ? setting('auto', 'Power', 'Запуск при входе', 'Открывать Nodavo вместе с системой.') : ''}
     ${s.peer ? row('ShieldCheck', s.peer.label, 'Подтверждённое устройство', button('forget', 'Unlink2', 'Забыть', 'danger')) : ''}
     ${row('Wifi', 'Локальный адрес', s.addresses.join('   ·   ') || 'Нет локального IPv4', button('refresh', 'RefreshCw', '', 'light', 'Обновить'))}
-    </div><p class="foot">Nodavo  ${esc(s.version)}   ·   ${!s.stored ? 'Связка ключей недоступна' : s.peer ? 'Пара хранится локально' : 'Устройства не связаны'}</p>`
+    </div>
+    ${
+      s.canUpdate
+        ? `<div class="sectiontitle">Обновления</div><div class="rows">
+    ${row('Download', 'Автообновление', 'Скачивать с GitHub и устанавливать при выходе из Nodavo.', toggle('updatesAuto', 'Автообновление'), 'update-row')}
+    ${updateRow()}</div>`
+        : ''
+    }
+    <p class="foot">${s.canUpdate ? '' : 'Nodavo ' + esc(s.version) + ' · '}${!s.stored ? 'Связка ключей недоступна' : s.peer ? 'Пара хранится локально' : 'Устройства не связаны'}</p>`
 }
 function history() {
   const items = s.history.filter((h) => h.preview.toLowerCase().includes(filter.toLowerCase()))

@@ -38,3 +38,11 @@ Use two test accounts on a private network. Have a physical keyboard available o
 - [ ] Validate signing and notarization, fresh installation, update and uninstall before recommending the app for everyday use.
 
 Passing automated tests does not complete these checks.
+
+## Updater release checks
+
+1. Bump the npm, Cargo and Tauri versions together. Build both Mac architectures on one Mac with the packaging script. Put the tested Windows installer from the same commit in `dist/Nodavo-Windows-x64-Setup.exe`. Check the versions and build provenance before signing.
+2. Run `python3 scripts/sign-updates.py` on that Mac. The key and its .pub must be outside the checkout. Set `TAURI_SIGNING_PRIVATE_KEY_PATH` or use the default `~/.tauri/nodavo.key`. Keep a secure backup. The script generates signed archives, a feed and checksums, validates all three packages with Tauri and exercises the macOS bundle swap in temporary directories.
+3. Publish the files listed in `dist/SHA256SUMS.txt` plus that checksum file under the matching GitHub release tag. Verify public downloads before copying `dist/latest.json` to `updates/latest.json` on main. Only advance this feed to a newer version.
+4. Run `NODAVO_TEST_LIVE=1 cargo test --locked --manifest-path src-tauri/Cargo.toml --features release-tests validate_release -- --nocapture`. This checks the public feed and compares downloads with local bytes. It never launches the Windows installer.
+5. On real devices, confirm the app stays active during a file transfer or remote input, installs on a normal idle quit, and supports manual restart with automatic checks disabled. Check that pairing and settings survive. Verify that Globe on a Mac cycles installed Windows layouts once per tap and that Fn + F1 does not change the layout.

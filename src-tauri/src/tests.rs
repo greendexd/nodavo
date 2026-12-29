@@ -296,3 +296,61 @@ fn turning_back_before_ack_keeps_input_local() {
         assert_eq!(a.mode, Mode::Idle);
     }
 }
+
+#[test]
+fn globe_tap_cycles_windows_layout_once_on_release() {
+    for shortcuts in [true, false] {
+        let (mut mac, mut pc) = (machine("mac"), machine("win"));
+        mac.shortcuts = shortcuts;
+        pc.shortcuts = shortcuts;
+        assert_eq!(mac.dispatch(event(5, 63, 1)).count(), 0);
+        start(&mut mac, &mut pc, true);
+        assert_eq!(mac.dispatch(event(5, 63, 0)).count(), 0);
+        for _ in 0..2 {
+            assert_eq!(mac.dispatch(event(5, 63, 1)).count(), 0);
+        }
+        for key in mac.dispatch(event(5, 63, 0)) {
+            assert_eq!(pc.receive(key), None);
+        }
+        assert_eq!(mac.dispatch(event(5, 63, 0)).count(), 0);
+        assert_eq!(
+            pc.driver.posts[1..],
+            [(5, 347, 1), (5, 57, 1), (5, 57, 0), (5, 347, 0)]
+        );
+    }
+}
+
+#[test]
+fn globe_is_not_a_tap_during_chords_or_after_a_release() {
+    let (mut mac, mut pc) = (machine("mac"), machine("win"));
+    start(&mut mac, &mut pc, true);
+    for (kind, code) in [(5, 122), (5, 256), (5, 400), (5, 56), (3, 0), (4, 1)] {
+        for e in [
+            event(5, 63, 1),
+            event(kind, code, 1),
+            event(kind, code, 0),
+            event(5, 63, 1),
+        ] {
+            assert!(mac.dispatch(e).count() <= 1);
+        }
+        assert_eq!(mac.dispatch(event(5, 63, 0)).count(), 0);
+    }
+    for e in [
+        event(5, 56, 1),
+        event(5, 63, 1),
+        event(5, 56, 0),
+        event(5, 63, 0),
+        event(5, 63, 1),
+        event(6, 0, 0),
+        event(5, 63, 0),
+    ] {
+        assert!(mac.dispatch(e).count() <= 1);
+    }
+    assert_eq!(mac.mode, Mode::Idle);
+    let (mut mac, mut pc) = (machine("mac"), machine("win"));
+    start(&mut pc, &mut mac, false);
+    for key in pc.dispatch(event(5, 63, 1)) {
+        mac.receive(key);
+    }
+    assert_eq!(mac.driver.posts.last(), Some(&(5, 96, 1))); // Windows F5
+}
