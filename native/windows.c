@@ -94,7 +94,7 @@ static LRESULT CALLBACK keyProc(int code, WPARAM msg, LPARAM data) {
     return CallNextHookEx(NULL, code, msg, data);
   int down = !(k->flags & LLKHF_UP), block = 0;
   lock();
-  if (mode == TARGET && down)
+  if ((mode == TARGET || mode == PENDING) && down)
     cancel_input();
   else if (mode == SOURCE) {
     block = 1;
@@ -130,7 +130,9 @@ static LRESULT CALLBACK mouseProc(int code, WPARAM msg, LPARAM data) {
   if (mode == TARGET) {
     if (down)
       cancel_input();
-  } else if (!mode) {
+  } else if (mode == PENDING && (down || msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL)) {
+    cancel_input();
+  } else if (mode == IDLE || mode == PENDING) {
     if (msg == WM_MOUSEMOVE && !held()) {
       POINT p;
       GetCursorPos(&p);
@@ -260,35 +262,61 @@ API int nd_clip_file(char *out, int size) {
   return ok;
 }
 
-API int nd_permission(int prompt){return 1;}
-API int nd_unlocked(void){
-  HDESK d=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
-  if(!d)return 0;
-  wchar_t name[128]={0};DWORD needed;
-  int ok=GetUserObjectInformationW(d,UOI_NAME,name,sizeof name,&needed)&&_wcsicmp(name,L"Default")==0;
-  CloseDesktop(d);return ok;
+API int nd_permission(int prompt) { return 1; }
+API int nd_unlocked(void) {
+  HDESK d = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+  if (!d)
+    return 0;
+  wchar_t name[128] = {0};
+  DWORD needed;
+  int ok = GetUserObjectInformationW(d, UOI_NAME, name, sizeof name, &needed) &&
+           _wcsicmp(name, L"Default") == 0;
+  CloseDesktop(d);
+  return ok;
 }
 #include <shellscalingapi.h>
-typedef struct {NdDisplay *out;int count;} DisplayList;
-static BOOL CALLBACK collect(HMONITOR mon,HDC dc,LPRECT area,LPARAM data){
-  DisplayList *l=(DisplayList*)data;
-  if(l->count>=16)return FALSE;
-  MONITORINFOEXW info={0};info.cbSize=sizeof info;
-  if(!GetMonitorInfoW(mon,(LPMONITORINFO)&info))return TRUE;
-  UINT dpi=96,dy=96;GetDpiForMonitor(mon,MDT_EFFECTIVE_DPI,&dpi,&dy);
-  RECT a=info.rcMonitor;int w=a.right-a.left,h=a.bottom-a.top;
-  unsigned id=0;for(int i=0;i<32&&info.szDevice[i];i++)id=id*31+info.szDevice[i];
-  NdDisplay *s=&l->out[l->count++];
-  *s=(NdDisplay){(int)(id&0x7fffffff),a.left,a.top,w,h,w,h,(int)(dpi*1000/96),!!(info.dwFlags&MONITORINFOF_PRIMARY),{0}};
-  DISPLAY_DEVICEW device={0};device.cb=sizeof device;
-  if(EnumDisplayDevicesW(info.szDevice,0,&device,0))
-    WideCharToMultiByte(CP_UTF8,0,device.DeviceString,-1,s->name,256,NULL,NULL);
+typedef struct {
+  NdDisplay *out;
+  int count;
+} DisplayList;
+static BOOL CALLBACK collect(HMONITOR mon, HDC dc, LPRECT area, LPARAM data) {
+  DisplayList *l = (DisplayList *)data;
+  if (l->count >= 16)
+    return FALSE;
+  MONITORINFOEXW info = {0};
+  info.cbSize = sizeof info;
+  if (!GetMonitorInfoW(mon, (LPMONITORINFO)&info))
+    return TRUE;
+  UINT dpi = 96, dy = 96;
+  GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dpi, &dy);
+  RECT a = info.rcMonitor;
+  int w = a.right - a.left, h = a.bottom - a.top;
+  unsigned id = 0;
+  for (int i = 0; i < 32 && info.szDevice[i]; i++)
+    id = id * 31 + info.szDevice[i];
+  NdDisplay *s = &l->out[l->count++];
+  *s = (NdDisplay){(int)(id & 0x7fffffff),
+                   a.left,
+                   a.top,
+                   w,
+                   h,
+                   w,
+                   h,
+                   (int)(dpi * 1000 / 96),
+                   !!(info.dwFlags & MONITORINFOF_PRIMARY),
+                   {0}};
+  DISPLAY_DEVICEW device = {0};
+  device.cb = sizeof device;
+  if (EnumDisplayDevicesW(info.szDevice, 0, &device, 0))
+    WideCharToMultiByte(CP_UTF8, 0, device.DeviceString, -1, s->name, 256, NULL, NULL);
   return TRUE;
 }
-API int nd_displays(NdDisplay *out){
-  DisplayList list={out,0};
-  DPI_AWARENESS_CONTEXT previous=SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-  EnumDisplayMonitors(NULL,NULL,collect,(LPARAM)&list);
-  if(previous)SetThreadDpiAwarenessContext(previous);
+API int nd_displays(NdDisplay *out) {
+  DisplayList list = {out, 0};
+  DPI_AWARENESS_CONTEXT previous =
+      SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  EnumDisplayMonitors(NULL, NULL, collect, (LPARAM)&list);
+  if (previous)
+    SetThreadDpiAwarenessContext(previous);
   return list.count;
 }

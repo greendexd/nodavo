@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     strategy:
@@ -19,6 +15,9 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    concurrency:
+      group: desktop-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: true
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -30,6 +29,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: rustup update stable --no-self-update
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            src-tauri/target/release
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml') }}
       - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - run: npx playwright install chromium
       - run: npm run test:ui

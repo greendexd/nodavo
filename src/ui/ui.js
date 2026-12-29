@@ -41,7 +41,8 @@ const messages = {
   storage: 'Связка ключей недоступна. Сопряжение действует до выхода',
   address: 'Введите локальный IPv4 второго компьютера',
   operation: 'Операция не выполнена',
-  clipError: 'Не удалось прочитать буфер обмена',
+  clipError: 'Не удалось обновить буфер обмена',
+  copied: 'Скопировано',
   connect: 'Нет ответа. Проверьте адрес и брандмауэр',
   listen: 'Не удалось открыть порт 48419',
   discover: 'Поиск недоступен. Подключитесь по IP',
@@ -420,7 +421,7 @@ function settings() {
     ${s.installed ? setting('auto', 'Power', 'Запуск при входе', 'Открывать Nodavo вместе с системой.') : ''}
     ${s.peer ? row('ShieldCheck', s.peer.label, 'Подтверждённое устройство', button('forget', 'Unlink2', 'Забыть', 'danger')) : ''}
     ${row('Wifi', 'Локальный адрес', s.addresses.join('   ·   ') || 'Нет локального IPv4', button('refresh', 'RefreshCw', '', 'light', 'Обновить'))}
-    </div><p class="foot">Nodavo  ${esc(s.version)}   ·   ${s.stored ? 'Пара хранится локально' : 'Связка ключей недоступна'}</p>`
+    </div><p class="foot">Nodavo  ${esc(s.version)}   ·   ${!s.stored ? 'Связка ключей недоступна' : s.peer ? 'Пара хранится локально' : 'Устройства не связаны'}</p>`
 }
 function history() {
   const items = s.history.filter((h) => h.preview.toLowerCase().includes(filter.toLowerCase()))
@@ -576,9 +577,6 @@ document.addEventListener('click', (e) => {
     case 'fit':
       zoom = act === 'fit' ? 1 : geo.limit(zoom + (act === 'plus' ? 0.12 : -0.12), 0.5, 1.2)
       map()
-      break
-    case 'restore':
-      send(act, arg).then(() => toast('Скопировано'))
       break
     default:
       send(act, arg)

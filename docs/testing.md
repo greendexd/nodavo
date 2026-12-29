@@ -19,6 +19,10 @@ On Windows x64 run `npm run pack -- --bundles nsis`. Install the generated setup
 
 The smoke test launches the packaged app offline and waits for a display rectangle rendered using a Rust snapshot and the host monitor inventory. It starts no network listener, pairing, clipboard synchronization or input hook.
 
+## CPU and loopback measurements
+
+Run `cargo test --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol -- --ignored --nocapture --test-threads=1`. One test drives a million synthetic pointer samples through movement, encoding, decoding and a simulated driver. The other collects 5,000 round trips over the actual encrypted transport on localhost after warming up. Neither result measures delay between a real keyboard and the other computer’s screen. Record hardware, power mode and idle load when comparing runs.
+
 ## Physical acceptance matrix
 
 Use two test accounts on a private network. Have a physical keyboard available on each device. Run each direction independently. Record OS builds, input hardware, scaling, result and recovery without recording keys or clipboard payloads.

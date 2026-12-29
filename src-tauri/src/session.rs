@@ -68,6 +68,7 @@ struct Session {
     stored: bool,
     network: Sender<Signal>,
     share: Sender<Job>,
+    packets: Sender<Job>,
     local: Vec<Screen>,
     other: Vec<Screen>,
     focus: Focus<Desktop>,
@@ -88,7 +89,6 @@ struct Session {
     retry: Instant,
     hook_start: Instant,
     ident: Instant,
-    control_ready: bool,
 }
 impl Session {
     fn blocked(&self) -> bool {
@@ -113,12 +113,19 @@ impl Session {
             Mode::Target => "target",
             Mode::Pending => "pending",
         };
-        let v = json!({"platform":OS,"version":env!("CARGO_PKG_VERSION"),"label":self.me.label,"theme":self.prefs.theme,"control":self.prefs.control,
- "speed":self.prefs.speed,"shortcuts":self.prefs.shortcuts,"clipboard":self.prefs.clipboard,"paused":self.prefs.paused,
- "mode":mode,"armed":self.focus.armed,"permission":self.permission,"layout":self.focus.screens,"pending":pending,"waiting":self.yes,
- "peer":self.peer.as_ref().map(|p|&p.info),"connected":if self.online{self.remote.as_ref()}else{None},"connecting":self.dialing,
- "addresses":net::addresses(),"nearby":self.nearby,"files":self.files,"history":self.history,"installed":true,"stored":self.stored,
- "clipActive":self.online&&self.cap.1&&self.prefs.clipboard,"auto":self.auto,"error":self.error,"cap":{"input":self.cap.0,"clip":self.cap.1}});
+        let v = json!({
+            "platform": OS, "version": env!("CARGO_PKG_VERSION"), "label": self.me.label,
+            "theme": self.prefs.theme, "control": self.prefs.control, "speed": self.prefs.speed,
+            "shortcuts": self.prefs.shortcuts, "clipboard": self.prefs.clipboard, "paused": self.prefs.paused,
+            "mode": mode, "armed": self.focus.armed, "permission": self.permission,
+            "layout": self.focus.screens, "pending": pending, "waiting": self.yes,
+            "peer": self.peer.as_ref().map(|p| &p.info),
+            "connected": if self.online { self.remote.as_ref() } else { None },
+            "connecting": self.dialing, "addresses": net::addresses(), "nearby": self.nearby,
+            "files": self.files, "history": self.history, "installed": !self.smoke, "stored": self.stored,
+            "clipActive": self.online && self.cap.1 && self.prefs.clipboard,
+            "auto": self.auto, "error": self.error, "cap":{"input": self.cap.0, "clip": self.cap.1}
+        });
         *self.view.lock().unwrap() = v.clone();
         let _ = self.app.emit_to("main", "snapshot", v);
     }
@@ -181,10 +188,8 @@ impl Session {
             self.hooks = false
         }
         self.advertised = false;
-        self.control_ready = false;
-        let _ = self
-            .share
-            .send_timeout(Job::Session(None, false), Duration::from_millis(250));
+
+        let _ = self.share.send(Job::Session(None, false));
         self.focus.screens = layout::arrange(&self.local, &[]);
         self.dirty = true;
         self.retry = Instant::now();
@@ -195,10 +200,10 @@ impl Session {
             .as_ref()
             .filter(|_| self.online)
             .map(|l| (l.id, l.bulk.clone()));
-        let _ = self.share.send_timeout(
-            Job::Session(session, self.online && self.cap.1 && self.prefs.clipboard),
-            Duration::from_millis(200),
-        );
+        let _ = self.share.send(Job::Session(
+            session,
+            self.online && self.cap.1 && self.prefs.clipboard,
+        ));
     }
     fn hooks(&mut self, force: bool) {
         let wanted = self.online && self.prefs.control && self.permission && !self.blocked();
@@ -219,8 +224,8 @@ impl Session {
             self.send(Msg::Capabilities(ready, self.prefs.clipboard));
             self.dirty = true;
         }
-        self.control_ready = ready && self.online && self.cap.0;
-        let next = self.control_ready
+        let control_ready = ready && self.online && self.cap.0;
+        let next = control_ready
             && self.sync
             && !self.other.is_empty()
             && layout::valid(&self.focus.screens);
@@ -351,9 +356,12 @@ impl Session {
                 self.send_input(cmd)
             }
             Msg::Capabilities(input, clip) => {
+                let changed = self.cap.1 != clip;
                 self.cap = (input, clip);
                 self.hooks(false);
-                self.share_state();
+                if changed {
+                    self.share_state();
+                }
                 self.dirty = true
             }
             Msg::Displays(items) => {
@@ -390,7 +398,9 @@ impl Session {
                 }
             }
             Msg::Bulk(p) => {
-                if self.share.try_send(Job::Incoming(p)).is_err() {
+                if let Some(l) = &self.link
+                    && self.packets.try_send(Job::Incoming(l.id, p)).is_err()
+                {
                     self.disconnect()
                 }
             }
@@ -658,6 +668,7 @@ pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>,
                 .and_then(|s| serde_json::from_str::<Trust>(&s).ok());
         }
     }
+    let stored = smoke || trust.is_some() || !path.join("paired").exists();
     let (key, peer) = match trust {
         Some(t) => (t.key, Some(t.peer)),
         None => (Identity::generate(), None),
@@ -678,7 +689,7 @@ pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>,
         os: OS.into(),
     };
     let (tx, network) = bounded(256);
-    let (share, reports) = share::spawn();
+    let (share, packets, reports) = share::spawn();
     let now = Instant::now();
     let mut s = Session {
         auto: !smoke && app.autolaunch().is_enabled().unwrap_or(false),
@@ -697,9 +708,10 @@ pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>,
         yes: false,
         theirs: false,
         dialing: false,
-        stored: true,
+        stored,
         network: tx.clone(),
         share,
+        packets,
         local,
         other: vec![],
         focus,
@@ -719,7 +731,6 @@ pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>,
         retry: now - Duration::from_secs(6),
         hook_start: now,
         ident: now - Duration::from_secs(3),
-        control_ready: false,
     };
     let daemon = if !smoke {
         if !net::listen(s.key.clone(), tx.clone()) {
@@ -745,15 +756,26 @@ pub fn run(app: AppHandle, view: Arc<Mutex<Value>>, commands: Receiver<Command>,
             Duration::from_millis(500)
         };
         select! {
-        recv(commands)->cmd=>match cmd{Ok(Command::User(k,a))=>s.action(k,a),_=>break},
-        recv(network)->m=>if let Ok(msg)=m{s.signal(msg)},
-        recv(reports)->m=>match m{
-        Ok(Report::View(h,f))=>{s.history=h;s.files=f;s.dirty=true}
-        Ok(Report::Notice(key))=>{if key=="offer"{show(&s.app)}s.notify(key)}
-        Ok(Report::Overflow)|Err(_)=>s.disconnect()
-        },
-        recv(wake)->_=>{},
-        default(period.saturating_sub(interval.elapsed()))=>{}
+            recv(commands) -> cmd => match cmd {
+                Ok(Command::User(k, a)) => s.action(k, a),
+                _ => break,
+            },
+            recv(network) -> msg => if let Ok(sig) = msg { s.signal(sig) },
+            recv(reports) -> msg => match msg {
+                Ok(Report::View(history, files)) => {
+                    s.history = if s.locked || !s.prefs.clipboard { json!([]) } else { history };
+                    s.files = files;
+                    s.dirty = true;
+                }
+                Ok(Report::Notice(key)) => {
+                    if key == "offer" && !s.blocked() { show(&s.app) }
+                    s.notify(key);
+                }
+                Ok(Report::Overflow) => s.disconnect(),
+                Err(_) => { s.disconnect(); break; }
+            },
+            recv(wake) -> _ => {},
+            default(period.saturating_sub(interval.elapsed())) => {}
         }
         if s.hooks {
             let n = native::drain(&mut events);

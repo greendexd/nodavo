@@ -144,6 +144,11 @@ impl<D: Driver> Focus<D> {
             }
             return None;
         }
+        // Keep local input enabled until the peer acknowledges. The adapter can
+        // veto a late acknowledgment if a physical click or key came first.
+        if !self.driver.mode(3) {
+            return None;
+        }
         self.factor = factor;
         self.anchor = base;
         self.pos = p;
@@ -161,6 +166,17 @@ impl<D: Driver> Focus<D> {
         }
         if self.mode == Mode::Idle && e.kind == 1 && Instant::now() >= self.until {
             return self.sample(e.a, e.b, e.dx, e.dy);
+        }
+        if self.mode == Mode::Pending && e.kind == 1 {
+            let home = &self.screens[self.anchor.i as usize];
+            let away = &self.screens[self.pos.i as usize];
+            let retreated = (home.x + home.w == away.x && e.a < home.nx + home.nw - 4)
+                || (away.x + away.w == home.x && e.a > home.nx + 3)
+                || (home.y + home.h == away.y && e.b < home.ny + home.nh - 4)
+                || (away.y + away.h == home.y && e.b > home.ny + 3);
+            if retreated {
+                return self.release(None);
+            }
         }
         if self.mode != Mode::Source {
             return None;

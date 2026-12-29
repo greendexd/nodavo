@@ -24,7 +24,7 @@
     "active": true,
     "targets": ["app", "nsis"],
     "icon": ["icons/icon.png", "icons/app.icns", "icons/app.ico"],
-    "macOS": { "minimumSystemVersion": "14.0" },
+    "macOS": { "minimumSystemVersion": "14.5" },
     "windows": { "nsis": { "installMode": "currentUser", "languages": ["English", "Russian"] } }
   }
 }

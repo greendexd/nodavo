@@ -34,7 +34,7 @@ pub enum Job {
     Clear,
     Restore(String),
     Quit,
-    Incoming(Packet),
+    Incoming(u64, Packet),
     Offer(u64, PathBuf),
     Save(u64, u64, PathBuf),
     Cancel(bool),
@@ -102,6 +102,10 @@ impl CopyData {
             return None;
         }
         let mut formats = vec![];
+        // The Windows bitmap writer empties the clipboard. Add text formats afterwards.
+        if !self.png.is_empty() {
+            formats.push(Content::Image(RustImageData::from_bytes(&self.png).ok()?))
+        }
         if !self.text.is_empty() {
             formats.push(Content::Text(self.text.clone()))
         }
@@ -110,9 +114,6 @@ impl CopyData {
         }
         if !self.html.is_empty() {
             formats.push(Content::Html(self.html.clone()))
-        }
-        if !self.png.is_empty() {
-            formats.push(Content::Image(RustImageData::from_bytes(&self.png).ok()?))
         }
         ctx.set(formats).ok()
     }
@@ -478,11 +479,9 @@ impl Worker {
                     }
                 }
             }
-            Packet::Done(id) => {
-                if self.outgoing.as_ref().is_some_and(|f| f.sent && f.id == id) {
-                    self.cancel(true, false);
-                    self.notice("sent")
-                }
+            Packet::Done(id) if self.outgoing.as_ref().is_some_and(|f| f.sent && f.id == id) => {
+                self.cancel(true, false);
+                self.notice("sent")
             }
             _ => {}
         }
@@ -524,18 +523,19 @@ impl Worker {
             Job::Restore(id) => {
                 if let Some((_, bytes)) = self.history.iter().find(|(v, _)| v["id"] == id)
                     && let Ok(data) = postcard::from_bytes::<CopyData>(bytes)
+                    && let Ok(ctx) = ClipboardContext::new()
+                    && data.write(&ctx).is_some()
                 {
-                    if let Ok(ctx) = ClipboardContext::new()
-                        && data.write(&ctx).is_some()
-                    {
-                        self.seq = native::seq();
-                        if self.enabled {
-                            self.copy = Some((rand::random(), 0, bytes.clone()))
-                        }
+                    self.seq = native::seq();
+                    if self.enabled {
+                        self.copy = Some((rand::random(), 0, bytes.clone()))
                     }
+                    self.notice("copied")
+                } else {
+                    self.notice("clipError")
                 }
             }
-            Job::Incoming(p) if self.sender.is_some() => self.packet(p),
+            Job::Incoming(id, p) if self.session == id && self.sender.is_some() => self.packet(p),
             Job::Cancel(out) => self.cancel(out, true),
             Job::Offer(session, path) if self.session == session && self.outgoing.is_none() => {
                 if let Ok(meta) = fs::symlink_metadata(&path)
@@ -578,7 +578,7 @@ impl Worker {
                             if rfd::MessageDialog::new()
                                 .set_title("Nodavo")
                                 .set_description(format!(
-                                    "Отправить файл на второй компьютер?\\n{}",
+                                    "Отправить файл на второй компьютер?\n{}",
                                     p.display()
                                 ))
                                 .set_buttons(rfd::MessageButtons::YesNo)
@@ -602,8 +602,10 @@ impl Worker {
         }
     }
 }
-pub fn spawn() -> (Sender<Job>, Receiver<Report>) {
-    let (tx, rx) = bounded(128);
+pub fn spawn() -> (Sender<Job>, Sender<Job>, Receiver<Report>) {
+    // Session changes and cancellation must not sit behind a backlog of file chunks.
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let (bulk, packets) = bounded(128);
     let jobs = tx.clone();
     let (report, out) = bounded(32);
     thread::spawn(move || {
@@ -632,18 +634,20 @@ pub fn spawn() -> (Sender<Job>, Receiver<Report>) {
                     .is_some_and(|f| f.file.is_some() && !f.sent);
             let timeout = if busy {
                 Duration::from_millis(1)
+            } else if w.enabled {
+                Duration::from_millis(220)
             } else {
-                if w.enabled {
-                    Duration::from_millis(220)
-                } else {
-                    Duration::from_secs(3600)
-                }
+                Duration::from_secs(3600)
             };
-            match rx.recv_timeout(timeout) {
-                Ok(Job::Quit) => break,
-                Ok(j) => w.handle(j),
-                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
-                _ => {}
+            let job = crossbeam_channel::select_biased! {
+                recv(rx) -> job => Some(job),
+                recv(packets) -> job => Some(job),
+                default(timeout) => None,
+            };
+            match job {
+                Some(Ok(Job::Quit) | Err(_)) => break,
+                Some(Ok(j)) => w.handle(j),
+                None => {}
             }
             if last.elapsed() >= Duration::from_millis(210) {
                 w.current();
@@ -656,5 +660,74 @@ pub fn spawn() -> (Sender<Job>, Receiver<Report>) {
             }
         }
     });
-    (tx, out)
+    (tx, bulk, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ordered_clipboard_chunks_and_limits() {
+        let mut buf = ChunkBuffer::default();
+        assert!(buf.push(1, MAX + 1, 0, vec![1]).is_none());
+        assert!(buf.push(1, 5, 0, vec![1, 2]).is_none());
+        assert!(buf.push(2, 5, 2, vec![3, 4, 5]).is_none());
+        assert!(buf.push(1, 5, 3, vec![4, 5]).is_none());
+        assert_eq!(buf.push(1, 5, 2, vec![3, 4, 5]), Some(vec![1, 2, 3, 4, 5]));
+        assert!(buf.push(1, 5, 2, vec![3, 4, 5]).is_none());
+        let clip = CopyData {
+            text: "Привіт 👋".into(),
+            html: "<b>Привіт</b>".into(),
+            rtf: "{\\rtf1}".into(),
+            ..Default::default()
+        };
+        let encoded = postcard::to_allocvec(&clip).unwrap();
+        let decoded: CopyData = postcard::from_bytes(&encoded).unwrap();
+        assert!(decoded.valid());
+        assert_eq!(decoded.text, clip.text);
+        assert_eq!(decoded.preview(2, true, encoded.len())["kind"], "html");
+        assert!(
+            !CopyData {
+                png: vec![0; 100],
+                ..clip
+            }
+            .valid()
+        );
+    }
+    #[test]
+    fn staging_does_not_overwrite_or_publish_partial_files() {
+        let dir = std::env::temp_dir().join(format!("nodavo-test-{:032x}", rand::random::<u128>()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("data.txt");
+        let stage = || {
+            let mut f = Transfer::new(71, "data.txt".into(), 3, PathBuf::new());
+            f.save(path.clone()).unwrap();
+            f.file.as_mut().unwrap().write_all(b"abc").unwrap();
+            f.hash.update(b"abc");
+            f.pos = 3;
+            assert!(!path.exists());
+            f
+        };
+        drop(stage());
+        assert!(!stage().finish([0; 32]));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        let digest = *blake3::hash(b"abc").as_bytes();
+        let mut race = stage();
+        fs::write(&path, b"existing").unwrap();
+        assert!(!race.finish(digest));
+        drop(race);
+        assert_eq!(fs::read(&path).unwrap(), b"existing");
+        fs::remove_file(&path).unwrap();
+        assert!(stage().finish(digest));
+        assert_eq!(fs::read(&path).unwrap(), b"abc");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+    #[test]
+    fn filenames_are_suggestions_only() {
+        assert_eq!(sanitize("NUL.txt"), "Nodavo-file");
+        assert_eq!(sanitize("../../report.txt"), "report.txt");
+        assert_eq!(sanitize("знімок.png"), "знімок.png");
+    }
 }

@@ -22,15 +22,22 @@ static void unlock(void) { pthread_mutex_unlock(&mutex); }
 static uint64_t now(void) { return clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000; }
 #endif
 
-enum { IDLE, SOURCE, TARGET };
+enum { IDLE, SOURCE, TARGET, PENDING };
 enum { SAMPLE = 1, MOVE, BUTTON, WHEEL, KEY, CANCEL };
 typedef struct {
   int32_t kind, a, b, c, d;
 } Event;
-typedef struct {int32_t id,x,y,w,h,pw,ph,scale,main;char name[256];} NdDisplay;
+typedef struct {
+  int32_t id, x, y, w, h, pw, ph, scale, main;
+  char name[256];
+} NdDisplay;
 typedef void (*NdSignal)(void);
 static NdSignal signal_ready;
-API void nd_signal(NdSignal cb){lock();signal_ready=cb;unlock();}
+API void nd_signal(NdSignal cb) {
+  lock();
+  signal_ready = cb;
+  unlock();
+}
 static Event events[1024];
 static unsigned count;
 static int mode, ready, running;
@@ -39,12 +46,15 @@ static unsigned char keys[512], buttons[8];
 static int post(int kind, int a, int b);
 static void capture(int active);
 static int change(int next) {
-  if (next < 0 || next > TARGET || (next && !ready))
+  if (next < 0 || next > PENDING || (next && !ready))
     return 0;
 #ifdef __APPLE__
   if (next && IsSecureEventInputEnabled())
     return 0;
 #endif
+  // Physical activity can revoke a pending switch before the remote ack arrives.
+  if (next == SOURCE && mode != PENDING)
+    return 0;
   if (mode == SOURCE)
     capture(0);
   if (mode == TARGET) {
@@ -70,7 +80,9 @@ static int change(int next) {
 }
 static void cancel_input(void) {
   change(IDLE);
-  events[count++] = (Event){CANCEL, 0, 0, 0, 0};if(signal_ready)signal_ready();
+  events[count++] = (Event){CANCEL, 0, 0, 0, 0};
+  if (signal_ready)
+    signal_ready();
 }
 static void watch(void) {
   lock();
@@ -91,7 +103,9 @@ static void enqueue(int kind, int a, int b, int c, int d) {
     cancel_input();
     return;
   }
-  events[count++] = (Event){kind, a, b, c, d};if(count==1&&signal_ready)signal_ready();
+  events[count++] = (Event){kind, a, b, c, d};
+  if (count == 1 && signal_ready)
+    signal_ready();
 }
 #ifndef _WIN32
 API int nd_mode(int next) {

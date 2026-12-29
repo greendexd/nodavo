@@ -120,10 +120,15 @@ fn action(
     let tx = state.tx.clone();
     if name == "forget" {
         thread::spawn(move || {
-            if rfd::MessageDialog::new().set_title("Nodavo")
- .set_description("Забыть компьютер и очистить историю обмена? Для подключения потребуется снова сверить код.")
- .set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes{
- let _=tx.send(Command::User("forget-confirmed".into(),Value::Null));}
+            let question = "Забыть компьютер и очистить историю обмена? Для подключения потребуется снова сверить код.";
+            let reply = rfd::MessageDialog::new()
+                .set_title("Nodavo")
+                .set_description(question)
+                .set_buttons(rfd::MessageButtons::YesNo)
+                .show();
+            if reply == rfd::MessageDialogResult::Yes {
+                let _ = tx.send(Command::User("forget-confirmed".into(), Value::Null));
+            }
         });
         return Ok(());
     }
@@ -209,3 +214,6 @@ fn main() {
             _ => {}
         });
 }
+
+#[cfg(test)]
+mod tests;

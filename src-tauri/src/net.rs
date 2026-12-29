@@ -341,3 +341,88 @@ mod tests {
         assert!(!lan(Ipv4Addr::new(8, 8, 8, 8)));
     }
 }
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+    use crossbeam_channel::Receiver;
+    type Side = (Box<Connection>, Receiver<Signal>);
+
+    fn pair() -> (Side, Side) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let endpoint = |s, initiator| {
+            let (tx, rx) = bounded(256);
+            attach(s, &Identity::generate(), initiator, tx).unwrap();
+            let Ok(Signal::New(c)) = rx.recv_timeout(Duration::from_secs(3)) else {
+                panic!("missing connection")
+            };
+            (c, rx)
+        };
+        let a = thread::spawn(move || endpoint(TcpStream::connect(addr).unwrap(), true));
+        let b = endpoint(listener.accept().unwrap().0, false);
+        (a.join().unwrap(), b)
+    }
+    fn receive(side: &Side) -> Msg {
+        let Ok(Signal::Data(id, m)) = side.1.recv_timeout(Duration::from_secs(3)) else {
+            panic!("missing frame")
+        };
+        assert_eq!(side.0.id, id);
+        m
+    }
+    #[test]
+    fn encrypted_duplex_and_disconnect() {
+        let (a, b) = pair();
+        assert_eq!(a.0.code, b.0.code);
+        a.0.fast
+            .send(Msg::Hello(
+                2,
+                PeerInfo {
+                    os: "mac".into(),
+                    label: "Mac".into(),
+                },
+            ))
+            .unwrap();
+        assert!(matches!(receive(&b),Msg::Hello(2,p) if p.label=="Mac"));
+        b.0.fast.send(Msg::Input(Input::Release(19))).unwrap();
+        assert!(matches!(receive(&a), Msg::Input(Input::Release(19))));
+        a.0.bulk
+            .send(Msg::Bulk(Packet::Part(2, 0, vec![37; 32768])))
+            .unwrap();
+        assert!(matches!(receive(&b),Msg::Bulk(Packet::Part(2,0,v)) if v==vec![37;32768]));
+        drop(a);
+        assert!(
+            matches!(b.1.recv_timeout(Duration::from_secs(3)),Ok(Signal::Lost(id)) if id==b.0.id)
+        );
+    }
+    #[test]
+    #[ignore = "local loopback timings depend on the host"]
+    fn measure_encrypted_round_trips() {
+        let (a, b) = pair();
+        let mut samples = Vec::with_capacity(5000);
+        for i in 0..5100 {
+            let start = std::time::Instant::now();
+            a.0.fast
+                .send(Msg::Input(Input::Position(
+                    i,
+                    crate::layout::Point {
+                        i: 1,
+                        x: 100.,
+                        y: 200.,
+                    },
+                )))
+                .unwrap();
+            assert!(matches!(receive(&b),Msg::Input(Input::Position(id,_)) if id==i));
+            b.0.fast.send(Msg::Input(Input::Ack(i))).unwrap();
+            assert!(matches!(receive(&a),Msg::Input(Input::Ack(id)) if id==i));
+            if i >= 100 {
+                samples.push(start.elapsed())
+            }
+        }
+        samples.sort_unstable();
+        println!(
+            "5000 encrypted localhost round trips: p50={:?}, p95={:?}, p99={:?}",
+            samples[2499], samples[4749], samples[4949]
+        );
+    }
+}
