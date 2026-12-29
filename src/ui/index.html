@@ -4,26 +4,30 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Nodavo</title>
+    <script src="appearance.js"></script>
     <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="navigation.css" />
     <script defer src="../core/layout.js"></script>
     <script defer src="icons.js"></script>
     <script defer src="ui.js"></script>
   </head>
   <body>
     <div class="drag"></div>
-    <aside>
-      <div class="brand"><img src="mark.svg" width="34" alt="" />Nodavo</div>
-      <nav id="nav"></nav>
+    <aside aria-label="Навигация">
+      <div class="brand">
+        <img src="mark.svg" width="25" height="25" alt="" />
+        <span>Nodavo</span>
+        <div id="brand-actions"></div>
+      </div>
+      <nav id="nav" aria-label="Разделы"></nav>
+      <section id="computers"></section>
       <div class="bottom">
-        <div class="shortcut">
-          <div><kbd>Ctrl</kbd><kbd id="alt">Alt</kbd><kbd>Esc</kbd></div>
-          Вернуть управление
-        </div>
-        <button id="pause"></button>
+        <div id="utilities"></div>
+        <div id="appearance"></div>
       </div>
     </aside>
     <main>
@@ -34,6 +38,7 @@
       <section id="content"></section>
     </main>
     <dialog id="modal"></dialog>
+    <dialog id="searchmenu"></dialog>
     <div id="toast" role="status"></div>
   </body>
 </html>

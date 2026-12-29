@@ -27,6 +27,7 @@ let s,
 const tabs = {
   screens: ['Monitor', 'Экраны'],
   clips: ['ClipboardList', 'Буфер обмена'],
+  files: ['Files', 'Файлы'],
   settings: ['SlidersHorizontal', 'Настройки'],
 }
 const messages = {
@@ -57,10 +58,195 @@ function row(icon, title, detail, after = '', cls = '') {
 function toggle(name, label) {
   return `<button class="switch" role="switch" aria-label="${label}" aria-checked="${!!s[name]}" data-act="toggle" data-arg="${name}"><i></i></button>`
 }
-function toolbar() {
-  $('#nav').innerHTML = Object.entries(tabs)
-    .map(([id, [icon, name]]) => button('tab', icon, name, id === tab ? 'active' : '', '', id))
+const ph = (name) =>
+  `<i aria-hidden="true" class="ph" style="mask-image:url(${window.shapes[name]})"></i>`
+const panelIcons = {
+  screens: 'devices',
+  clips: 'clipboard-text',
+  files: 'folder-open',
+  settings: 'gear-six',
+}
+const modes = {
+  light: ['sun', 'Светлая'],
+  dark: ['moon', 'Тёмная'],
+  system: ['circle-half', 'Системная'],
+}
+const sidebarState = { folded: localStorage.getItem('groups') === 'hidden', hidden: new Set() }
+function sideButton(act, arg, icon, name, tail = '', cls = '') {
+  return `<button class="navitem ${cls}" data-act="${act}" data-arg="${esc(arg)}" aria-label="${esc(name)}" title="${esc(name)}">${icon}<span>${esc(name)}</span>${tail}</button>`
+}
+function themeButtons() {
+  return `<div class="themes" role="group" aria-label="Оформление">${Object.entries(modes)
+    .map(
+      ([key, [icon, label]]) =>
+        `<button data-act="theme" data-arg="${key}" title="${label} тема" aria-label="${label} тема" aria-pressed="${key === root.dataset.theme}">${ph(icon)}<span>${label}</span></button>`
+    )
+    .join('')}</div>`
+}
+function deviceGroup(os, local) {
+  const items = s.layout.filter((i) => i.os === os)
+  const name = local ? s.label : s.connected?.label || s.peer?.label
+  if (!name) return ''
+  const folded = sidebarState.hidden.has(os)
+  const icon = `<span class="os-mark ${os}">${ph(os === 'mac' ? 'apple-logo-fill' : 'windows-logo-fill')}</span>`
+  const children = items
+    .map((d) => {
+      const num = s.layout.indexOf(d) + 1
+      return sideButton(
+        'monitor',
+        d.id,
+        ph('monitor'),
+        d.label?.replace(/^(Built-in Retina Display|Встроенный дисплей Retina)$/i, 'Retina') ||
+          'Экран ' + num,
+        `<small>${num}</small>`,
+        'monitor-item ' + (selected === d.id && tab === 'screens' ? 'current' : '')
+      )
+    })
     .join('')
+  return `<div class="node ${folded ? 'closed' : ''}">${sideButton(
+    items.length ? 'node' : 'refresh',
+    os,
+    icon,
+    name,
+    items.length ? ph('caret-down') : '<small>Офлайн</small>',
+    'machine'
+  )}
+    ${!folded && items.length ? '<div class="children">' + children + '</div>' : ''}</div>`
+}
+function navigation() {
+  const compact = root.classList.contains('compact')
+  const nav = (id) => {
+    const icon = panelIcons[id] + (id === tab ? '-fill' : '-duotone')
+    const n =
+      id === 'clips'
+        ? s.history.length
+        : id === 'files'
+          ? s.files.length
+          : id === 'screens'
+            ? s.layout.length
+            : 0
+    return sideButton(
+      'tab',
+      id,
+      ph(icon),
+      tabs[id][1],
+      n ? `<small>${n}</small>` : '',
+      tab === id ? 'active' : ''
+    )
+  }
+  const search = 'Поиск  ' + (s.platform === 'mac' ? '⌘' : 'Ctrl + ') + 'K'
+  const fold = compact ? 'Развернуть меню' : 'Свернуть меню'
+  $('#brand-actions').innerHTML =
+    `<button data-act="find" aria-label="Поиск" title="${search}">${ph('magnifying-glass')}</button>
+    <button data-act="compact" aria-label="${fold}" title="${fold}">${ph(compact ? 'caret-double-right' : 'sidebar-simple')}</button>`
+  $('#nav').innerHTML = ['screens', 'clips', 'files'].map(nav).join('')
+  document.querySelector('#nav .active')?.setAttribute('aria-current', 'page')
+  const folded = sidebarState.folded && !compact
+  const os = s.platform
+  const attach =
+    !s.connected && !s.peer && !s.paused
+      ? sideButton('manual', '', ph('plus'), 'Подключить', '', 'attach')
+      : ''
+  $('#computers').innerHTML =
+    `<button data-act="groups" aria-expanded="${!folded}" class="group-label">Компьютеры ${ph('caret-down')}</button>
+   ${folded ? '' : deviceGroup(os, true) + deviceGroup(os === 'mac' ? 'win' : 'mac', false) + attach}`
+  const keys = ['Ctrl', s.platform === 'mac' ? '⌥' : 'Alt', 'Esc']
+  $('#utilities').innerHTML =
+    sideButton(
+      'release',
+      '',
+      ph('keyboard'),
+      'Вернуть управление',
+      `<div class="keys">${keys.map((k) => '<kbd>' + k + '</kbd>').join('')}</div>`,
+      'emergency'
+    ) +
+    sideButton(
+      'pause',
+      '',
+      ph(s.paused ? 'play-circle-duotone' : 'pause-circle-duotone'),
+      s.paused ? 'Продолжить' : 'Приостановить'
+    ) +
+    nav('settings')
+  $('#appearance').innerHTML = themeButtons()
+}
+function selectMonitor(id) {
+  selected = id
+  tab = 'screens'
+  render(s, true)
+  $('main').scrollTop = 0
+  const el = $('.display.selected')
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    el?.animate([{ scale: '1' }, { scale: '1.045' }, { scale: '1' }], { duration: 280 })
+}
+function searchItems(value = '') {
+  const q = value.toLocaleLowerCase().trim()
+  const list = Object.keys(tabs).map((id) => ['tab', id, panelIcons[id] + '-duotone', tabs[id][1]])
+  for (const m of s.layout)
+    list.push(['monitor', m.id, 'monitor', m.label + ' · ' + (s.layout.indexOf(m) + 1)])
+  list.push(
+    ['identify', '', 'devices-duotone', 'Определить экраны'],
+    ['pause', '', 'pause-circle-duotone', s.paused ? 'Продолжить' : 'Приостановить']
+  )
+  if (s.connected) list.push(['offer', '', 'file-arrow-up', 'Отправить файл'])
+  for (const [name, [icon, title]] of Object.entries(modes))
+    list.push(['theme', name, icon, title + ' тема'])
+  $('#matches').innerHTML =
+    list
+      .filter((item) => item[3].toLocaleLowerCase().includes(q))
+      .map(([act, arg, icon, name]) => sideButton(act, arg, ph(icon), name))
+      .join('') || '<p>Ничего не найдено</p>'
+}
+function searchMenu() {
+  const dlg = $('#searchmenu')
+  if ($('#modal').open || dlg.open) return
+  dlg.innerHTML = `<div class="quick">${ph('magnifying-glass')}<input id="command" placeholder="Найти экран или действие" aria-label="Поиск" autofocus><kbd>Esc</kbd></div><div id="matches"></div>`
+  searchItems()
+  dlg.showModal()
+  $('#command').oninput = (e) => searchItems(e.target.value)
+  dlg.onkeydown = (e) => {
+    if (e.key === 'Enter' && e.target.id === 'command') {
+      e.preventDefault()
+      $('#matches button')?.click()
+    }
+    if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return
+    e.preventDefault()
+    const options = [$('#command'), ...document.querySelectorAll('#matches button')]
+    const idx = options.indexOf(document.activeElement)
+    options[(idx + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length].focus()
+  }
+}
+function filesView() {
+  const disabled = s.files.some((f) => f.dir === 'out')
+  return `<p class="intro">Передавайте файлы между компьютерами в локальной сети.</p>
+  <div class="rows">${
+    s.connected
+      ? row(
+          'Send',
+          'Отправить на ' + s.connected.label,
+          'Один файл размером до 2 ГБ.',
+          disabled ? '' : button('offer', 'Upload', 'Выбрать файл', 'primary')
+        ) +
+        (s.clipboard
+          ? row(
+              'Clipboard',
+              'Файл из буфера',
+              'Скопируйте файл в Finder или Проводнике.',
+              disabled ? '' : button('copiedFile', 'Clipboard', 'Из буфера', 'light')
+            )
+          : '')
+      : row(
+          'Link2',
+          'Подключите второй компьютер',
+          'Для передачи нужна активная пара.',
+          button('tab', 'Monitor', 'К экранам', 'light', '', 'screens')
+        )
+  }</div>
+  <p class="foot">Получатель сам выбирает, куда сохранить файл. Существующие файлы сохранятся без изменений.</p>`
+}
+function toolbar() {
+  root.dataset.platform = s.platform
+  if (s.theme) appearance(s.theme)
+  navigation()
   $('#title').textContent = tabs[tab][1]
   const status = s.paused
     ? 'На паузе'
@@ -79,9 +265,6 @@ function toolbar() {
                 : 'Поиск устройств'
   $('#status').innerHTML =
     `<span class="dot ${s.paused ? 'off' : s.connected ? 'on' : ''}"></span>${esc(status)}`
-  $('#pause').innerHTML =
-    glyph(s.paused ? 'Play' : 'Pause', 16) + (s.paused ? 'Продолжить' : 'Приостановить')
-  $('#alt').textContent = s.platform === 'mac' ? '⌥' : 'Alt'
 }
 function devices() {
   const device = (os, name, local) =>
@@ -90,7 +273,7 @@ function devices() {
       name || osName(os),
       [
         osName(os),
-        local ? 'Этот компьютер' : 'Второй компьютер',
+        local ? 'Этот компьютер' : 'Подключён',
         s.layout
           .filter((a) => a.os === os)
           .map((a) => a.pw + ' × ' + a.ph)
@@ -215,6 +398,8 @@ function map() {
     ${small ? '' : `<span>${glyph(i.os === 'mac' ? 'Laptop' : 'Monitor', 14)}${esc(name || osName(i.os))}</span>`}</button>`
     })
     .join('')
+  for (const item of document.querySelectorAll('.monitor-item'))
+    item.classList.toggle('current', item.dataset.arg === selected)
   const a = list.find((i) => i.id === selected)
   $('#caption').textContent = [
     a.label,
@@ -265,6 +450,7 @@ function clipsView() {
 function modal() {
   const el = $('#modal')
   if (s.pending) {
+    $('#searchmenu').close()
     const p = s.pending
     manual = false
     el.innerHTML = `<div class="seal">${glyph('ShieldCheck', 27)}</div><h2>Сверьте код</h2>
@@ -295,7 +481,8 @@ function render(state, force = false) {
   toolbar()
   const focus = document.activeElement?.id,
     caret = focus === 'query' ? $('#query').selectionStart : 0
-  $('#content').innerHTML = transfers() + { screens, clips: clipsView, settings }[tab]()
+  $('#content').innerHTML =
+    transfers() + { screens, clips: clipsView, files: filesView, settings }[tab]()
   if (focus === 'query' && $('#query')) {
     $('#query').focus()
     $('#query').setSelectionRange(caret, caret)
@@ -303,7 +490,10 @@ function render(state, force = false) {
   map()
   modal()
 }
-$('#pause').onclick = () => send('pause')
+new ResizeObserver(() => map()).observe($('main'))
+$('#searchmenu').addEventListener('click', (e) => {
+  if (e.target === $('#searchmenu')) $('#searchmenu').close()
+})
 $('#modal').oncancel = (e) => {
   e.preventDefault()
   if (s.pending) send('reject')
@@ -316,7 +506,44 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]')
   if (!b) return
   const { act, arg } = b.dataset
+  if (b.closest('#matches')) $('#searchmenu').close()
   switch (act) {
+    case 'find':
+      searchMenu()
+      break
+    case 'release':
+      send('release')
+      toast('Аварийный возврат · Ctrl + ' + (s.platform === 'mac' ? 'Option' : 'Alt') + ' + Esc')
+      break
+    case 'compact': {
+      const value = root.classList.toggle('compact')
+      localStorage.setItem('sidebar', value ? 'compact' : 'expanded')
+      navigation()
+      break
+    }
+    case 'theme': {
+      appearance(arg)
+      s = { ...s, theme: arg }
+      navigation()
+      send('theme', arg)
+      break
+    }
+    case 'groups':
+      sidebarState.folded = !sidebarState.folded
+      localStorage.setItem('groups', sidebarState.folded ? 'hidden' : 'visible')
+      navigation()
+      break
+    case 'node':
+      if (root.classList.contains('compact'))
+        return selectMonitor(s.layout.find((i) => i.os === arg)?.id)
+      if (sidebarState.hidden.has(arg)) sidebarState.hidden.delete(arg)
+      else sidebarState.hidden.add(arg)
+      navigation()
+      break
+    case 'monitor':
+      selectMonitor(arg)
+      break
+
     case 'tab':
       tab = arg
       render(s, true)
@@ -354,6 +581,11 @@ document.addEventListener('click', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') {
+    e.preventDefault()
+    searchMenu()
+    return
+  }
   if (e.target.id === 'ip' && e.key === 'Enter') $('[data-act="dial"]').click()
   if (e.key === 'Escape' && drag) {
     drag = null

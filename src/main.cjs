@@ -7,6 +7,7 @@ const {
   systemPreferences,
   powerMonitor,
   nativeImage,
+  nativeTheme,
   clipboard,
   Menu,
   Tray,
@@ -115,6 +116,7 @@ async function load() {
     shortcuts: true,
     speed: 1,
     paused: false,
+    theme: 'system',
     positions: [],
     ...prefs,
     peer: keys.peer || null,
@@ -176,6 +178,7 @@ function state() {
     history: cache,
     clipActive: clips.enabled,
     auto: app.isPackaged && app.getLoginItemSettings().openAtLogin,
+    theme: settings.theme,
     installed: app.isPackaged,
     cap,
   }
@@ -436,6 +439,13 @@ async function identify() {
 }
 async function action(name, arg) {
   switch (name) {
+    case 'theme':
+      if (['system', 'dark', 'light'].includes(arg)) {
+        settings.theme = arg
+        nativeTheme.themeSource = arg
+        persist()
+      }
+      break
     case 'pause':
       pause(!settings.paused)
       break
@@ -570,7 +580,7 @@ function windowUI() {
     minHeight: 620,
     show: false,
     title: 'Nodavo',
-    backgroundColor: '#f9fafb',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161719' : '#fafafa',
     autoHideMenuBar: true,
     ...(platform === 'mac'
       ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 19, y: 19 } }
@@ -618,6 +628,7 @@ function windowUI() {
 }
 async function start() {
   await load()
+  nativeTheme.themeSource = settings.theme
   session.defaultSession.setPermissionRequestHandler((_wc, _p, cb) => cb(false))
   driver = require('./driver.cjs')(platform)
   link = new Link(settings.identity, { label, os: platform }, settings.peer?.pin)

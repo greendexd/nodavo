@@ -49,6 +49,10 @@ async function run() {
   try {
     const page = await browser.newPage({ viewport: { width: 1050, height: 744 } })
     page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
     await page.addInitScript((s) => {
       window.nodavo = {
         state: async () => s,
@@ -62,7 +66,37 @@ async function run() {
     }, state)
     await page.goto(pathToFileURL(path.resolve('src/ui/index.html')).href)
     await page.waitForSelector('.display', { timeout: 3000 })
+    await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: 'build/screens.png' })
+    await page.click('[data-arg="dark"]')
+    await page.mouse.move(300, 20)
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+    await page.screenshot({ path: 'build/dark.png' })
+    await page.click('[data-act="compact"]')
+    await page.screenshot({ path: 'build/compact.png' })
+    assert((await page.locator('aside').boundingBox()).width < 80)
+    await page.click('[data-act="compact"]')
+    await page.click('[data-act="find"]')
+    await page.fill('#command', 'Dell UltraSharp 3')
+    await page.keyboard.press('Enter')
+    assert.equal(await page.locator('.display.selected').getAttribute('data-id'), 'win:3')
+    await page.click('[data-act="groups"]')
+    assert.equal(await page.locator('.node').count(), 0)
+    await page.click('[data-act="groups"]')
+    await page.click('[data-arg="mac:1"]')
+    await page.click('[data-arg="files"]')
+    await page.screenshot({ path: 'build/files.png' })
+    await page.click('#utilities [data-arg="settings"]')
+    await page.screenshot({ path: 'build/settings.png' })
+    await page.click('[data-arg="screens"]')
+    await page.click('[data-arg="light"]')
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+    const background = () => page.locator('main').evaluate((el) => getComputedStyle(el).backgroundColor)
+    const light = await background()
+    await page.click('[data-arg="system"]')
+    assert.notEqual(await background(), light)
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    assert.equal(await background(), light)
     const first = page.locator('.display').first()
     const b = await first.boundingBox()
     await page.mouse.move(b.x + 5, b.y + 5)
@@ -101,7 +135,31 @@ async function run() {
       state
     )
     await page.screenshot({ path: 'build/start.png' })
-    await page.click('[data-act="manual"]')
+    await page.evaluate(
+      (s) =>
+        window.paint({
+          ...s,
+          platform: 'win',
+          label: 'Studio PC',
+          peer: { os: 'mac', label: 'MacBook Pro' },
+          connected: { os: 'mac', label: 'MacBook Pro' },
+        }),
+      state
+    )
+    await page.screenshot({ path: 'build/windows.png' })
+    await page.evaluate(
+      (s) =>
+        window.paint({
+          ...s,
+          layout: s.layout.slice(0, 1),
+          permission: false,
+          peer: null,
+          connected: null,
+          armed: false,
+        }),
+      state
+    )
+    await page.click('main [data-act="manual"]')
     await page.fill('#ip', '192.168.0.5')
     await page.keyboard.press('Enter')
     assert.deepEqual(await page.evaluate(() => window.last), ['connect', '192.168.0.5'])
@@ -133,6 +191,10 @@ async function run() {
         await win.evaluate(() => window.nodavo.state().then((s) => s.layout.length > 0)),
         true
       )
+      await win.click('[data-arg="dark"]')
+      await win.waitForFunction(() => window.nodavo.state().then((s) => s.theme === 'dark'))
+      await win.reload()
+      await win.waitForSelector('.themes [data-arg="dark"][aria-pressed="true"]')
       await win.click('[data-arg="settings"]')
       await win.click('[data-arg="clipboard"]')
       await win.waitForSelector('[data-arg="clipboard"][aria-checked="false"]', { timeout: 5000 })

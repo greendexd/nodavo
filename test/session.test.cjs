@@ -101,6 +101,7 @@ async function desktop(mac) {
     app,
     session: { defaultSession: { setPermissionRequestHandler: noop } },
     screen,
+    nativeTheme: {},
     systemPreferences: { isTrustedAccessibilityClient: () => true },
     clipboard: {
       availableFormats: () => ['text/plain'],

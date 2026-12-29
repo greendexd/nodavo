@@ -69,66 +69,6 @@ svg {
   -webkit-app-region: drag;
   z-index: 5;
 }
-aside {
-  width: 212px;
-  background: #f6f7fa;
-  border-right: 1px solid var(--line);
-  padding: 54px 15px 19px;
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 23px;
-  font-weight: 690;
-  letter-spacing: -0.9px;
-  padding-left: 10px;
-  -webkit-app-region: drag;
-}
-nav {
-  display: grid;
-  gap: 5px;
-  margin-top: 40px;
-}
-nav button,
-#pause {
-  justify-content: flex-start;
-  padding: 12px 15px;
-  gap: 12px;
-  color: #575e70;
-  font-size: 14px;
-}
-nav .active {
-  background: #e7e8fb;
-  color: #4248b8;
-  font-weight: 600;
-}
-.bottom {
-  margin-top: auto;
-}
-#pause {
-  width: 100%;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  padding: 19px 9px 8px;
-}
-#pause:hover {
-  background: none;
-  color: var(--accent);
-}
-.shortcut {
-  font-size: 12px;
-  color: var(--soft);
-  padding: 0 10px 21px;
-}
-.shortcut > div {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 9px;
-}
 kbd {
   font: 500 12px system-ui;
   padding: 3px 7px;
@@ -650,10 +590,6 @@ dialog input {
   }
 }
 @media (max-width: 940px) {
-  aside {
-    width: 189px;
-    padding-inline: 10px;
-  }
   main {
     padding-inline: 22px;
   }

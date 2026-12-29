@@ -10,7 +10,9 @@ One mouse and keyboard for a Mac and a Windows PC. Put the displays in the same 
 
 ![Nodavo with one Mac display and two simulated PC displays](docs/screens.png)
 
-*Desktop UI test with simulated displays, including a portrait monitor.*
+*Desktop UI test with simulated displays, including a portrait monitor.* [Dark theme](docs/dark.png) · [Compact sidebar](docs/compact.png)
+
+Use the bottom selector to follow the system or choose a light or dark appearance on each computer. Search for a display or action with **Cmd+K** on Mac or **Ctrl+K** on Windows. Use the sidebar button beside search to collapse the panel.
 
 ## Try it
 
