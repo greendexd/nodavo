@@ -117,7 +117,12 @@ async function run() {
     await browser.close()
   }
   if (process.argv.includes('--native')) {
-    const app = await _electron.launch({ args: ['.', '--smoke'], timeout: 15000 })
+    const executablePath = process.env.NODAVO_TEST_EXECUTABLE
+    const app = await _electron.launch({
+      executablePath,
+      args: executablePath ? ['--smoke'] : ['.', '--smoke'],
+      timeout: 30000,
+    })
     try {
       const win = await app.firstWindow({ timeout: 8000 })
       win.on('pageerror', (e) => errors.push(e.message))
@@ -128,6 +133,10 @@ async function run() {
         await win.evaluate(() => window.nodavo.state().then((s) => s.layout.length > 0)),
         true
       )
+      await win.click('[data-arg="settings"]')
+      await win.click('[data-arg="clipboard"]')
+      await win.waitForSelector('[data-arg="clipboard"][aria-checked="false"]', { timeout: 5000 })
+      assert.equal(await win.evaluate(() => window.nodavo.state().then((s) => s.clipboard)), false)
       assert.deepEqual(errors, [])
     } finally {
       await app.close()

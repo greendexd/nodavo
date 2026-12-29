@@ -91,7 +91,16 @@ async function pack() {
     fs.rmSync(stage, { force: true, recursive: true })
     console.log(target)
   } else {
-    run('makensis', ['-V2', 'scripts/setup.nsi'])
+    const flag = process.platform === 'win32' ? '/' : '-'
+    const source = path.resolve(bundle)
+    fs.accessSync(path.join(source, 'Nodavo.exe'))
+    run('makensis', [
+      flag + 'V2',
+      flag + 'DAPP_FILES=' + path.join(source, '*'),
+      flag + 'DAPP_ICON=' + path.resolve('build/app.ico'),
+      flag + 'DOUTPUT_EXE=' + path.join(out, 'Nodavo-Windows-x64-Setup.exe'),
+      path.resolve('scripts/setup.nsi'),
+    ])
   }
 }
 pack().catch((err) => {

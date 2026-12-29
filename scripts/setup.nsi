@@ -1,10 +1,10 @@
 Unicode true
 !include "MUI2.nsh"
 Name "Nodavo"
-OutFile "../dist/Nodavo-Windows-x64-Setup.exe"
+OutFile "${OUTPUT_EXE}"
 InstallDir "$LOCALAPPDATA\Programs\Nodavo"
 RequestExecutionLevel user
-Icon "../build/app.ico"
+Icon "${APP_ICON}"
 SetCompressor /SOLID zlib
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Nodavo.exe"
 !insertmacro MUI_PAGE_INSTFILES
@@ -17,7 +17,7 @@ SetCompressor /SOLID zlib
 Section
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File /r "../dist/Nodavo-win32-x64/*"
+  File /r "${APP_FILES}"
   CreateShortcut "$SMPROGRAMS\Nodavo.lnk" "$INSTDIR\Nodavo.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nodavo" "DisplayName" "Nodavo"

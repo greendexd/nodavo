@@ -26,7 +26,7 @@ const { describe, unpack, signature } = require('./core/displays.cjs')
 const geo = require('./core/layout.js')
 const platform = process.platform === 'darwin' ? 'mac' : 'win'
 const ui = path.join(__dirname, 'ui')
-const testing = !app.isPackaged && process.argv.includes('--smoke')
+const testing = process.argv.includes('--smoke')
 if (testing) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'nodavo-')))
 app.setName('Nodavo')
 let win,
@@ -47,6 +47,7 @@ let win,
   cap = {},
   sync = '',
   hook = false,
+  announcedInput = false,
   locked = false,
   quitting = false,
   onlineSince = 0,
@@ -215,7 +216,8 @@ function arm() {
   update()
 }
 function advertise() {
-  send({ t: 'cap', input: !!inputReady(), clip: !!settings.clipboard })
+  announcedInput = !!inputReady()
+  send({ t: 'cap', input: announcedInput, clip: !!settings.clipboard })
   arm()
 }
 function hooks() {
@@ -652,17 +654,15 @@ async function start() {
     powerMonitor.on(enter, () => lockDevice(enter, true))
     powerMonitor.on(leave, () => lockDevice(enter, false))
   }
-  let ready = false,
-    access = permission()
+  let access = permission()
   timers.push(
     setInterval(() => {
       hooks()
-      if (!!driver.ready() !== ready || access !== permission()) {
-        ready = !!driver.ready()
+      if (!!inputReady() !== announcedInput || access !== permission()) {
         access = permission()
         advertise()
       }
-      if (hook && !ready && Date.now() - onlineSince > 4000) {
+      if (hook && !driver.ready() && Date.now() - onlineSince > 4000) {
         driver.stop()
         driver.start()
         onlineSince = Date.now()
