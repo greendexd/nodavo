@@ -97,8 +97,9 @@ function deviceGroup(os, local) {
         'monitor',
         d.id,
         ph('monitor'),
-        d.label?.replace(/^(Built-in Retina Display|Встроенный дисплей Retina)$/i, 'Retina') ||
-          'Экран ' + num,
+        d.label
+          ?.replace(/^(Built-in Retina Display|Встроенный дисплей Retina)$/i, 'Retina')
+          .replace(/^Встроенный дисплей$/i, 'Встроенный') || 'Экран ' + num,
         `<small>${num}</small>`,
         'monitor-item ' + (selected === d.id && tab === 'screens' ? 'current' : '')
       )

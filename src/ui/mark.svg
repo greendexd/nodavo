@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100" color="#fff"><defs><linearGradient id="g" x2=".9" y2="1"><stop stop-color="#8a94ff"/><stop offset=".5" stop-color="#5457dc"/><stop offset="1" stop-color="#3235af"/></linearGradient></defs><rect x="3" y="3" width="94" height="94" fill="url(#g)" rx="24"/><path d="M24 70V35c0-6 7-9 11-5l30 37M76 30v35c0 6-7 9-11 5L35 33" fill="none" stroke="currentColor" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100" width="1024" height="1024">
+  <title>Nodavo</title>
+  <defs>
+    <linearGradient id="graphite" x2=".25" y2="1">
+      <stop stop-color="#343438"/>
+      <stop offset=".5" stop-color="#1d1d21"/>
+      <stop offset="1" stop-color="#101013"/>
+    </linearGradient>
+    <linearGradient id="lime" x1=".88" y1=".94" x2="0" y2="0">
+      <stop stop-color="#d2ff72"/>
+      <stop offset="1" stop-color="#adfa3c"/>
+    </linearGradient>
+    <path id="cursor" d="M16 22.4Q13.3 13.3 22.4 16L56.6 26.3Q64.4 28.7 56.8 31.8L43 37.3L50.4 44.7Q51.1 45.4 50.4 46.1L46.1 50.4Q45.4 51.1 44.7 50.4L37.3 43L31.8 56.8Q28.7 64.4 26.3 56.6Z"/>
+  </defs>
+  <path fill="url(#graphite)" stroke="#ffffff" stroke-opacity=".16" stroke-width=".8"
+    d="M50 2C27.2 2 15.8 2 8.9 8.9S2 27.2 2 50s0 34.2 6.9 41.1S27.2 98 50 98s34.2 0 41.1-6.9S98 72.8 98 50s0-34.2-6.9-41.1S72.8 2 50 2Z"/>
+  <use xlink:href="#cursor" fill="#fff"/>
+  <use xlink:href="#cursor" fill="url(#lime)" transform="rotate(180 50 50)"/>
+</svg>

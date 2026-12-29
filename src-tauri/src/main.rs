@@ -142,8 +142,12 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
     let pause = item("pause", "Пауза / продолжить")?;
     let quit = item("quit", "Выйти")?;
     let menu = Menu::with_items(app, &[&open, &release, &pause, &quit])?;
+    #[cfg(target_os = "macos")]
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
+    #[cfg(target_os = "windows")]
+    let icon = app.default_window_icon().unwrap().clone();
     TrayIconBuilder::new()
-        .icon(app.default_window_icon().unwrap().clone())
+        .icon_templated(icon)
         .tooltip("Nodavo")
         .menu(&menu)
         .on_menu_event(|app, e| match e.id.as_ref() {

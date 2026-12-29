@@ -126,7 +126,7 @@ async function run() {
       (s) =>
         window.paint({
           ...s,
-          layout: s.layout.slice(0, 1),
+          layout: [{ ...s.layout[0], label: 'Встроенный дисплей' }],
           permission: false,
           peer: null,
           connected: null,
@@ -134,6 +134,8 @@ async function run() {
         }),
       state
     )
+    assert.equal(await page.locator('.monitor-item span').first().textContent(), 'Встроенный')
+    assert.match(await page.locator('#caption').textContent(), /Встроенный дисплей/)
     await page.screenshot({ path: 'build/start.png' })
     await page.evaluate(
       (s) =>
@@ -151,7 +153,7 @@ async function run() {
       (s) =>
         window.paint({
           ...s,
-          layout: s.layout.slice(0, 1),
+          layout: [{ ...s.layout[0], label: 'Встроенный дисплей' }],
           permission: false,
           peer: null,
           connected: null,

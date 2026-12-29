@@ -725,6 +725,75 @@ mod tests {
         fs::remove_dir(dir).unwrap();
     }
     #[test]
+    fn transfer_requires_approval_and_ignores_old_sessions() {
+        let dir = std::env::temp_dir().join(format!("nodavo-pair-{:032x}", rand::random::<u128>()));
+        fs::create_dir(&dir).unwrap();
+        let source = dir.join("source.txt");
+        let target = dir.join("target.txt");
+        let contents: Vec<u8> = (0..(CHUNK * 8 + 23)).map(|n| n as u8).collect();
+        fs::write(&source, &contents).unwrap();
+        let (a, a_packets, a_view) = spawn();
+        let (b, b_packets, b_view) = spawn();
+        let (to_a, rx_a) = bounded(4);
+        let (to_b, rx_b) = bounded(4);
+        let wait = Duration::from_secs(5);
+        a.send(Job::Session(Some((1, to_b)), false)).unwrap();
+        b.send(Job::Session(Some((2, to_a)), false)).unwrap();
+        a.send(Job::Offer(1, source.clone())).unwrap();
+        let Msg::Bulk(offer @ Packet::Offer(id, _, _)) = rx_b.recv_timeout(wait).unwrap() else {
+            panic!()
+        };
+        assert!(rx_b.is_empty());
+        assert!(!target.exists());
+        b_packets.send(Job::Incoming(2, offer)).unwrap();
+        // Wait for the native worker to register the offer before approving.
+        loop {
+            if matches!(b_view.recv_timeout(wait).unwrap(), Report::Notice("offer")) {
+                break;
+            }
+        }
+        b.send(Job::Save(2, id, target.clone())).unwrap();
+        let Msg::Bulk(accept @ Packet::Accept(_)) = rx_a.recv_timeout(wait).unwrap() else {
+            panic!()
+        };
+        a_packets.send(Job::Incoming(1, accept)).unwrap();
+        b_packets
+            .send(Job::Incoming(999, Packet::Cancel(id)))
+            .unwrap();
+        loop {
+            let Msg::Bulk(packet) = rx_b.recv_timeout(wait).unwrap() else {
+                panic!()
+            };
+            let done = matches!(packet, Packet::Finish(..));
+            b_packets.send(Job::Incoming(2, packet)).unwrap();
+            if done {
+                break;
+            }
+        }
+        let Msg::Bulk(done @ Packet::Done(_)) = rx_a.recv_timeout(wait).unwrap() else {
+            panic!()
+        };
+        a_packets.send(Job::Incoming(1, done)).unwrap();
+        loop {
+            if matches!(b_view.recv_timeout(wait).unwrap(), Report::Notice("saved")) {
+                break;
+            }
+        }
+        loop {
+            if matches!(a_view.recv_timeout(wait).unwrap(), Report::Notice("sent")) {
+                break;
+            }
+        }
+        assert_eq!(fs::read(&target).unwrap(), contents);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        a.send(Job::Quit).unwrap();
+        b.send(Job::Quit).unwrap();
+        fs::remove_file(source).unwrap();
+        fs::remove_file(target).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
     fn filenames_are_suggestions_only() {
         assert_eq!(sanitize("NUL.txt"), "Nodavo-file");
         assert_eq!(sanitize("../../report.txt"), "report.txt");
